@@ -55,7 +55,8 @@ function writeFileTool() {
       const abs = resolveSafePath(ctx.workspaceRoot, path);
       try {
         mkdirSync(dirname(abs), { recursive: true });
-        writeFileSync(abs, content, "utf-8");
+        const safeAbs = resolveSafePath(ctx.workspaceRoot, path);
+        writeFileSync(safeAbs, content, "utf-8");
         return {
           success: true,
           content: `Wrote ${content.length} bytes to ${path}`,
@@ -104,13 +105,23 @@ function searchFilesTool() {
       path: z.string().default("."),
     }),
     execute: async ({ pattern, path }, ctx) => {
+      const workspaceRoot = resolveSafePath(ctx.workspaceRoot, ".");
       const abs = resolveSafePath(ctx.workspaceRoot, path);
       const results: string[] = [];
       const walk = (dir: string, depth = 0) => {
         if (depth > 6 || results.length > 50) return;
+        let safeDir: string;
+        try {
+          safeDir = resolveSafePath(
+            workspaceRoot,
+            relative(workspaceRoot, dir),
+          );
+        } catch {
+          return;
+        }
         let entries: ReturnType<typeof readdirSync>;
         try {
-          entries = readdirSync(dir, {
+          entries = readdirSync(safeDir, {
             withFileTypes: true,
           }) as unknown as ReturnType<typeof readdirSync>;
         } catch {
@@ -118,16 +129,27 @@ function searchFilesTool() {
         }
         for (const e of entries) {
           const name = String(e.name);
-          if (name.startsWith(".") || name === "node_modules") continue;
-          const full = join(dir, name);
-          const display = relative(ctx.workspaceRoot, full) || ".";
-          if (e.isDirectory()) walk(full, depth + 1);
+          if (
+            name.startsWith(".") ||
+            name === "node_modules" ||
+            e.isSymbolicLink()
+          )
+            continue;
+          const full = join(safeDir, name);
+          const display = relative(workspaceRoot, full) || ".";
+          let safeFull: string;
+          try {
+            safeFull = resolveSafePath(workspaceRoot, display);
+          } catch {
+            continue;
+          }
+          if (e.isDirectory()) walk(safeFull, depth + 1);
           else if (name.includes(pattern)) results.push(display);
           else {
             try {
-              const stat = statSync(full);
+              const stat = statSync(safeFull);
               if (stat.size > 200000) continue;
-              const c = readFileSync(full, "utf-8");
+              const c = readFileSync(safeFull, "utf-8");
               if (c.includes(pattern)) results.push(display);
             } catch {}
           }
