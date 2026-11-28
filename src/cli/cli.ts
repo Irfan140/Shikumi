@@ -1,4 +1,4 @@
-import { createApp } from "../application/bootstrap/create-app.js";
+import { createApp } from "../application/bootstrap/create-app.ts";
 
 export async function runPrompt(prompt: string, sessionId?: string) {
   const app = await createApp();

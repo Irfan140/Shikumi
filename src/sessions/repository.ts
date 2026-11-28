@@ -1,7 +1,7 @@
 import type { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
-import type { ModelMessage } from "../agent/models/model-types.js";
-import type { Session, StoredMessage } from "./models.js";
+import type { ModelMessage } from "../agent/models/model-types.ts";
+import type { Session, StoredMessage } from "./models.ts";
 
 export interface SessionRepository {
   create(data: {

@@ -1,5 +1,5 @@
-import { ToolError } from "../../errors/errors.js";
-import type { Tool } from "./tool.js";
+import { ToolError } from "../../errors/errors.ts";
+import type { Tool } from "./tool.ts";
 
 export class ToolRegistry {
   private tools = new Map<string, Tool>();

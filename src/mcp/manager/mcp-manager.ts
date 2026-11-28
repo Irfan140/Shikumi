@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import type { ToolRegistry } from "../../agent/tools/tool-registry.js";
-import type { Tool } from "../../agent/tools/tool.js";
-import type { AppConfig } from "../../config/schema.js";
-import { adaptMcpTool } from "../adapter/mcp-tool-adapter.js";
+import type { ToolRegistry } from "../../agent/tools/tool-registry.ts";
+import type { Tool } from "../../agent/tools/tool.ts";
+import type { AppConfig } from "../../config/schema.ts";
+import { adaptMcpTool } from "../adapter/mcp-tool-adapter.ts";
 
 export class McpManager {
   private clients = new Map<string, Client>();

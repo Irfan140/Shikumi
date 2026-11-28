@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { createTool } from "../../agent/tools/tool.js";
-import { execCommand } from "../../infrastructure/process/exec.js";
+import { createTool } from "../../agent/tools/tool.ts";
+import { execCommand } from "../../infrastructure/process/exec.ts";
 
 export function shellTool() {
   return createTool({

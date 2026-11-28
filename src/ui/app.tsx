@@ -1,16 +1,16 @@
 import { Box, Text, useApp, useInput, useStdout } from "ink";
 import React, { useEffect, useRef, useState } from "react";
-import type { AgentEvent } from "../agent/runtime/events.js";
-import type { App } from "../application/bootstrap/create-app.js";
-import type { Item } from "./items.js";
+import type { AgentEvent } from "../agent/runtime/events.ts";
+import type { App } from "../application/bootstrap/create-app.ts";
+import type { Item } from "./items.ts";
 import {
   type HistoryItem,
   type SlashContext,
   matchSlashCommands,
   parseSlash,
   runSlashCommand,
-} from "./slash.js";
-import { selectVisible } from "./viewport.js";
+} from "./slash.ts";
+import { selectVisible } from "./viewport.ts";
 
 function Spinner({ active }: { active: boolean }) {
   const [frame, setFrame] = useState(0);

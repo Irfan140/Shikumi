@@ -8,9 +8,9 @@ import {
 } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { z } from "zod";
-import { createTool } from "../../agent/tools/tool.js";
-import { FilesystemError } from "../../errors/errors.js";
-import { resolveSafePath } from "../../infrastructure/filesystem/safe-path.js";
+import { createTool } from "../../agent/tools/tool.ts";
+import { FilesystemError } from "../../errors/errors.ts";
+import { resolveSafePath } from "../../infrastructure/filesystem/safe-path.ts";
 
 export function filesystemTools() {
   return [

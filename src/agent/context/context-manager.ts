@@ -1,5 +1,5 @@
-import type { ModelMessage } from "../models/model-types.js";
-import type { MessageStore } from "./message-store.js";
+import type { ModelMessage } from "../models/model-types.ts";
+import type { MessageStore } from "./message-store.ts";
 
 export type ContextOptions = {
   systemPrompt: string;

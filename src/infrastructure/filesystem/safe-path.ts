@@ -8,7 +8,7 @@ import {
   resolve,
   sep,
 } from "node:path";
-import { FilesystemError } from "../../errors/errors.js";
+import { FilesystemError } from "../../errors/errors.ts";
 
 function isWithin(root: string, target: string): boolean {
   const pathFromRoot = relative(root, target);

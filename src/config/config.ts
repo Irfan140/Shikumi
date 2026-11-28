@@ -1,13 +1,13 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { ConfigurationError } from "../errors/errors.js";
+import { ConfigurationError } from "../errors/errors.ts";
 import {
   type AppConfig,
   ConfigSchema,
   DEFAULT_GROQ_MODEL,
   DEFAULT_OPENAI_MODEL,
   type ModelProviderName,
-} from "./schema.js";
+} from "./schema.ts";
 
 export function loadConfig(workspaceRoot: string = process.cwd()): AppConfig {
   const candidates = [

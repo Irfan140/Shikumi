@@ -1,5 +1,5 @@
 import { type Options, execa } from "execa";
-import { ShellError } from "../../errors/errors.js";
+import { ShellError } from "../../errors/errors.ts";
 
 export type ExecResult = {
   stdout: string;

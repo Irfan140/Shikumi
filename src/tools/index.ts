@@ -1,9 +1,9 @@
-import type { ToolRegistry } from "../agent/tools/tool-registry.js";
-import { filesystemTools } from "./filesystem/tools.js";
-import { gitTools } from "./git/tools.js";
-import { shellTool } from "./shell/tool.js";
-import { timeTool } from "./time/tool.js";
-import { webSearchTool } from "./websearch/tool.js";
+import type { ToolRegistry } from "../agent/tools/tool-registry.ts";
+import { filesystemTools } from "./filesystem/tools.ts";
+import { gitTools } from "./git/tools.ts";
+import { shellTool } from "./shell/tool.ts";
+import { timeTool } from "./time/tool.ts";
+import { webSearchTool } from "./websearch/tool.ts";
 
 export function registerBuiltInTools(registry: ToolRegistry) {
   for (const t of [

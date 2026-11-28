@@ -1,4 +1,4 @@
-import type { Item } from "./items.js";
+import type { Item } from "./items.ts";
 
 // Rough row estimate for one history item at a given terminal width.
 // Deliberately conservative (over-estimates): rendering MORE rows than the

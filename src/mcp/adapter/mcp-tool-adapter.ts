@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { type Tool, createTool } from "../../agent/tools/tool.js";
-import { MCPError } from "../../errors/errors.js";
+import { type Tool, createTool } from "../../agent/tools/tool.ts";
+import { MCPError } from "../../errors/errors.ts";
 
 export function adaptMcpTool(
   def: {
