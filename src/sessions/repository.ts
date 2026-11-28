@@ -159,7 +159,9 @@ export class InMemorySessionRepository implements SessionRepository {
     if (s)
       this.map.set(id, { ...s, ...patch, updatedAt: new Date().toISOString() });
   }
-  async list(): Promise<Session[]> {
-    return [...this.map.values()];
+  async list(limit = 20): Promise<Session[]> {
+    return [...this.map.values()]
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, Math.max(0, Math.trunc(limit)));
   }
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type Tool, createTool } from "../../agent/tools/tool.js";
+import { MCPError } from "../../errors/errors.js";
 
 export function adaptMcpTool(
   def: {
@@ -14,10 +15,11 @@ export function adaptMcpTool(
     content: { type: string; text?: string }[];
     isError?: boolean;
   }>,
+  exposedName = def.name,
 ): Tool {
-  const schema = jsonSchemaToZod(def.inputSchema);
+  const schema = jsonSchemaToZod(def.inputSchema, def.name);
   return createTool({
-    name: def.name,
+    name: exposedName,
     description: def.description ?? `MCP tool ${def.name}`,
     inputSchema: schema,
     execute: async (input) => {
@@ -30,27 +32,27 @@ export function adaptMcpTool(
   });
 }
 
-function jsonSchemaToZod(schema: Record<string, unknown>): z.ZodTypeAny {
-  if (!schema || typeof schema !== "object") return z.object({}).passthrough();
-  if ((schema as { type?: string }).type === "object") {
-    const props =
-      (schema as { properties?: Record<string, Record<string, unknown>> })
-        .properties ?? {};
-    const shape: Record<string, z.ZodTypeAny> = {};
-    const required = new Set(
-      (schema as { required?: string[] }).required ?? [],
+function jsonSchemaToZod(
+  schema: Record<string, unknown>,
+  toolName: string,
+): z.ZodTypeAny {
+  if (
+    !schema ||
+    typeof schema !== "object" ||
+    Array.isArray(schema) ||
+    schema.type !== "object"
+  ) {
+    throw new MCPError(
+      `Invalid input schema for MCP tool ${toolName}: expected an object schema`,
     );
-    for (const [k, v] of Object.entries(props)) {
-      let field: z.ZodTypeAny = z.unknown();
-      if (v.type === "string") field = z.string();
-      else if (v.type === "number" || v.type === "integer") field = z.number();
-      else if (v.type === "boolean") field = z.boolean();
-      else if (v.type === "array") field = z.array(z.unknown());
-      else if (v.type === "object") field = z.object({}).passthrough();
-      if (!required.has(k)) field = field.optional();
-      shape[k] = field;
-    }
-    return z.object(shape).passthrough();
   }
-  return z.object({}).passthrough();
+
+  try {
+    return z.fromJSONSchema(schema as Parameters<typeof z.fromJSONSchema>[0]);
+  } catch (error) {
+    throw new MCPError(
+      `Invalid input schema for MCP tool ${toolName}: ${(error as Error).message}`,
+      error,
+    );
+  }
 }

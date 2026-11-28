@@ -5,19 +5,27 @@ import { prevNext } from "../content/nav";
 const rawModules = import.meta.glob("../content/**/*.md", { query: "?raw", import: "default" }) as Record<string, () => Promise<string>>;
 
 export function DocsPage({ path, onNavigate }: { path: string; onNavigate: (p: string) => void }) {
-  const [text, setText] = useState("Loading…");
+  const [loaded, setLoaded] = useState<{ path: string; text: string } | null>(null);
+  const file = findFile(path);
+  const loader = file ? rawModules[`../content/${file}`] : undefined;
+  const text = loader
+    ? loaded?.path === path
+      ? loaded.text
+      : "Loading…"
+    : notFoundText(path);
+
   useEffect(() => {
+    if (!loader) return;
     let cancelled = false;
-    const file = findFile(path);
-    const key = `../content/${file}`;
-    const loader = rawModules[key];
-    if (loader) {
-      (loader() as Promise<string>).then(t => { if (!cancelled) setText(t); }).catch(() => setText(`# Not found\nNo document for \`${path}\``));
-    } else {
-      setText(`# Not found\nNo document for \`${path}\``);
-    }
+    loader()
+      .then((text) => {
+        if (!cancelled) setLoaded({ path, text });
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded({ path, text: notFoundText(path) });
+      });
     return () => { cancelled = true; };
-  }, [path]);
+  }, [loader, path]);
 
   const { prev, next } = prevNext(path);
   return (
@@ -31,7 +39,7 @@ export function DocsPage({ path, onNavigate }: { path: string; onNavigate: (p: s
   );
 }
 
-function findFile(path: string): string {
+function findFile(path: string): string | undefined {
   const map: Record<string,string> = {
     "what-is-shikumi": "introduction/what-is-shikumi.md",
     "why-shikumi": "introduction/why-shikumi.md",
@@ -50,5 +58,9 @@ function findFile(path: string): string {
     "config-reference": "reference/configuration.md",
     "roadmap": "reference/roadmap.md",
   };
-  return map[path] ?? "introduction/what-is-shikumi.md";
+  return map[path];
+}
+
+function notFoundText(path: string): string {
+  return `# Not found\nNo document for \`${path}\``;
 }

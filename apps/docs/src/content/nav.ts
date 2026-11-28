@@ -35,5 +35,6 @@ export function findByPath(p: string) { return nav.flatMap(s => s.items).find(i 
 export function prevNext(path: string) {
   const flat = nav.flatMap(s => s.items);
   const idx = flat.findIndex(i => i.path === path);
+  if (idx === -1) return { prev: null, next: null };
   return { prev: flat[idx-1] ?? null, next: flat[idx+1] ?? null };
 }
