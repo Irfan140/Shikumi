@@ -13,7 +13,9 @@ Model Context Protocol (MCP) extends Shikumi with external tool servers.
 }
 ```
 
-For each server it creates `new Client({name: shikumi-<name>})` via `@modelcontextprotocol/client`, connects via `StdioClientTransport`, calls `listTools()`, and adapts each via `adaptMcpTool` into the internal `ToolRegistry`.
+For each `stdio` server it creates `new Client({name: shikumi-<name>})` via `@modelcontextprotocol/client`, connects via `StdioClientTransport`, calls `listTools()`, and adapts each via `adaptMcpTool` into the internal `ToolRegistry`.
+
+The config schema accepts `streamable-http` entries, but `connectAll()` currently logs and skips them. Only `stdio` servers connect; HTTP transport and authenticated headers are not implemented.
 
 ## Adapter
 
@@ -25,4 +27,4 @@ Registered names use a stable `mcp_<server>_<tool>_<hash>` namespace so differen
 
 ## Future
 
-HTTP streaming transport and authenticated headers are scaffolded.
+HTTP streaming transport and authenticated headers remain future work.

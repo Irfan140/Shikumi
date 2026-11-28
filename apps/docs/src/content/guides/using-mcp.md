@@ -20,4 +20,4 @@ shikumi
 
 Tools from the server are listed via `client.listTools()` and appear as normal tools. Use `Tab` to stay in PLAN if you want to review before allowing writes.
 
-HTTP transport is scaffolded for future `streamable-http` servers.
+Only `stdio` servers connect today. `streamable-http` entries are accepted by configuration but skipped by `connectAll()`; HTTP transport and authenticated headers are not implemented.

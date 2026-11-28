@@ -2,6 +2,8 @@
 
 All keys also support env overrides.
 
+`streamable-http` entries pass configuration validation but are skipped at connection time. Only `stdio` MCP servers are currently connected.
+
 ```ts
 {
   model: { provider: "openai"|"groq"|"mock", name: "gpt-4o-mini", apiKey: string, baseUrl: string },
