@@ -23,7 +23,17 @@ export class ContextManager {
   async buildContext(sessionId: string): Promise<ModelMessage[]> {
     const messages = await this.store.getBySession(sessionId);
     const max = this.opts.maxMessages ?? 100;
-    return messages.slice(-max);
+    if (!Number.isInteger(max) || max <= 0) return [];
+
+    for (let end = messages.length; end > 0; end--) {
+      const firstStart = Math.max(0, end - max);
+      for (let start = firstStart; start < end; start++) {
+        const candidate = messages.slice(start, end);
+        if (hasCompleteToolExchanges(candidate)) return candidate;
+      }
+    }
+
+    return [];
   }
 
   getSystemPrompt(): string {
@@ -33,6 +43,29 @@ export class ContextManager {
   async getMessages(sessionId: string): Promise<ModelMessage[]> {
     return this.store.getBySession(sessionId);
   }
+}
+
+function hasCompleteToolExchanges(messages: ModelMessage[]): boolean {
+  const pendingToolCalls = new Set<string>();
+
+  for (const message of messages) {
+    if (pendingToolCalls.size > 0 && message.role !== "tool") return false;
+
+    if (message.role === "tool") {
+      if (!message.toolCallId || !pendingToolCalls.delete(message.toolCallId))
+        return false;
+      continue;
+    }
+
+    if (message.role === "assistant" && message.toolCalls?.length) {
+      for (const toolCall of message.toolCalls) {
+        if (!toolCall.id || pendingToolCalls.has(toolCall.id)) return false;
+        pendingToolCalls.add(toolCall.id);
+      }
+    }
+  }
+
+  return pendingToolCalls.size === 0;
 }
 
 export function defaultSystemPrompt(
