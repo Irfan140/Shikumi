@@ -12,9 +12,16 @@ export class ToolExecutor {
     context: ToolContext,
   ): Promise<ToolResult> {
     if (isTracingEnabled()) {
+      let traced:
+        | ((
+            name: string,
+            input: unknown,
+            ctx: ToolContext,
+          ) => Promise<ToolResult>)
+        | undefined;
       try {
         const { traceable } = await import("langsmith/traceable");
-        const traced = (
+        traced = (
           traceable as unknown as (
             fn: typeof this._execute,
             cfg: unknown,
@@ -27,15 +34,9 @@ export class ToolExecutor {
             sessionId: context.sessionId,
             runId: context.runId,
           },
-        });
-        return await (
-          traced as unknown as (
-            a: string,
-            b: unknown,
-            c: ToolContext,
-          ) => Promise<ToolResult>
-        )(toolName, rawInput, context);
+        }) as unknown as typeof traced;
       } catch {}
+      if (traced) return traced(toolName, rawInput, context);
     }
     return this._execute(toolName, rawInput, context);
   }

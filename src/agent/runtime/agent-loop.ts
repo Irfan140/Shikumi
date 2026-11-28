@@ -49,9 +49,16 @@ export class AgentLoop {
     runOpts?: { mode?: string },
   ): AsyncIterable<AgentEvent> {
     if (isTracingEnabled()) {
+      let traced:
+        | ((
+            sessionId: string,
+            userInput: string,
+            runOpts?: { mode?: string },
+          ) => AsyncIterable<AgentEvent>)
+        | undefined;
       try {
         const { traceable } = await import("langsmith/traceable");
-        const traced = (
+        traced = (
           traceable as unknown as (
             fn: typeof this._run,
             cfg: unknown,
@@ -63,14 +70,12 @@ export class AgentLoop {
             sessionId,
             mode: runOpts?.mode ?? this.opts.getMode?.() ?? "agent",
           },
-        });
-        yield* (traced as unknown as typeof this._run)(
-          sessionId,
-          userInput,
-          runOpts,
-        );
-        return;
+        }) as unknown as typeof traced;
       } catch {}
+      if (traced) {
+        yield* traced(sessionId, userInput, runOpts);
+        return;
+      }
     }
     yield* this._run(sessionId, userInput, runOpts);
   }
