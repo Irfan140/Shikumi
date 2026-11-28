@@ -96,11 +96,25 @@ export class AgentLoop {
 
     yield { type: "run.started", runId, sessionId };
 
-    await this.persist(sessionId, runId, { role: "user", content: userInput });
-    await this.opts.contextManager.append(sessionId, runId, {
-      role: "user",
-      content: userInput,
-    });
+    try {
+      await this.persist(sessionId, runId, {
+        role: "user",
+        content: userInput,
+      });
+      await this.opts.contextManager.append(sessionId, runId, {
+        role: "user",
+        content: userInput,
+      });
+    } catch (e) {
+      this.opts.runManager.fail(runId);
+      yield {
+        type: "run.failed",
+        runId,
+        sessionId,
+        error: (e as Error).message,
+      };
+      return;
+    }
 
     let iterations = 0;
     const maxIter = this.opts.maxIterations ?? 10;
