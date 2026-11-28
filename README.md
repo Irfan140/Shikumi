@@ -37,7 +37,7 @@ Runtime depends on ports (`ModelProvider`, `ToolRegistry`, `ContextManager`) via
 Requires **Bun** ≥1.0.
 
 ```bash
-git clone https://github.com/your-org/shikumi.git && cd shikumi
+git clone https://github.com/Irfan140/Shikumi.git && cd shikumi
 bun install
 cp .env.example .env.development # add OPENAI_API_KEY and/or GROQ_API_KEY
 bun run dev

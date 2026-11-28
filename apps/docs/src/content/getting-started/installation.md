@@ -4,7 +4,7 @@ Shikumi requires **Bun** (`>=1.0`).
 
 ```bash
 # 1. Clone
-git clone https://github.com/your-org/shikumi.git
+git clone https://github.com/Irfan140/Shikumi.git
 cd shikumi
 
 # 2. Install (Bun is the only package manager)
