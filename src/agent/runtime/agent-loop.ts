@@ -105,9 +105,13 @@ export class AgentLoop {
     let iterations = 0;
     const maxIter = this.opts.maxIterations ?? 10;
     let finalContent = "";
+    let iterationLimitError =
+      Number.isInteger(maxIter) && maxIter > 0
+        ? undefined
+        : "Maximum iterations must be a positive integer";
 
     try {
-      while (iterations < maxIter) {
+      while (!iterationLimitError && iterations < maxIter) {
         iterations++;
         yield { type: "model.started", runId };
         const messages = await this.opts.contextManager.buildContext(sessionId);
@@ -304,8 +308,20 @@ export class AgentLoop {
         }
 
         if (iterations >= maxIter) {
-          finalContent = content;
+          iterationLimitError = `Maximum iterations (${maxIter}) reached before the model returned a final response`;
+          break;
         }
+      }
+
+      if (iterationLimitError) {
+        this.opts.runManager.fail(runId);
+        yield {
+          type: "run.failed",
+          runId,
+          sessionId,
+          error: iterationLimitError,
+        };
+        return;
       }
 
       this.opts.runManager.complete(runId);
