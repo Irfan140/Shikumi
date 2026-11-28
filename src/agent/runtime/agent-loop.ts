@@ -3,7 +3,7 @@ import type { MessageRepository } from "../../sessions/repository.js";
 import type { ContextManager } from "../context/context-manager.js";
 import type { ModelProvider } from "../models/model-provider.js";
 import type { ModelMessage } from "../models/model-types.js";
-import { needsPermission } from "../permissions/permissions.js";
+import { BUILT_IN_TOOLS, needsPermission } from "../permissions/permissions.js";
 import { ToolExecutor } from "../tools/tool-executor.js";
 import type { ToolRegistry } from "../tools/tool-registry.js";
 import type { ToolContext } from "../tools/tool.js";
@@ -49,9 +49,16 @@ export class AgentLoop {
     runOpts?: { mode?: string },
   ): AsyncIterable<AgentEvent> {
     if (isTracingEnabled()) {
+      let traced:
+        | ((
+            sessionId: string,
+            userInput: string,
+            runOpts?: { mode?: string },
+          ) => AsyncIterable<AgentEvent>)
+        | undefined;
       try {
         const { traceable } = await import("langsmith/traceable");
-        const traced = (
+        traced = (
           traceable as unknown as (
             fn: typeof this._run,
             cfg: unknown,
@@ -63,14 +70,12 @@ export class AgentLoop {
             sessionId,
             mode: runOpts?.mode ?? this.opts.getMode?.() ?? "agent",
           },
-        });
-        yield* (traced as unknown as typeof this._run)(
-          sessionId,
-          userInput,
-          runOpts,
-        );
-        return;
+        }) as unknown as typeof traced;
       } catch {}
+      if (traced) {
+        yield* traced(sessionId, userInput, runOpts);
+        return;
+      }
     }
     yield* this._run(sessionId, userInput, runOpts);
   }
@@ -91,18 +96,36 @@ export class AgentLoop {
 
     yield { type: "run.started", runId, sessionId };
 
-    await this.persist(sessionId, runId, { role: "user", content: userInput });
-    await this.opts.contextManager.append(sessionId, runId, {
-      role: "user",
-      content: userInput,
-    });
+    try {
+      await this.persist(sessionId, runId, {
+        role: "user",
+        content: userInput,
+      });
+      await this.opts.contextManager.append(sessionId, runId, {
+        role: "user",
+        content: userInput,
+      });
+    } catch (e) {
+      this.opts.runManager.fail(runId);
+      yield {
+        type: "run.failed",
+        runId,
+        sessionId,
+        error: (e as Error).message,
+      };
+      return;
+    }
 
     let iterations = 0;
     const maxIter = this.opts.maxIterations ?? 10;
     let finalContent = "";
+    let iterationLimitError =
+      Number.isInteger(maxIter) && maxIter > 0
+        ? undefined
+        : "Maximum iterations must be a positive integer";
 
     try {
-      while (iterations < maxIter) {
+      while (!iterationLimitError && iterations < maxIter) {
         iterations++;
         yield { type: "model.started", runId };
         const messages = await this.opts.contextManager.buildContext(sessionId);
@@ -210,7 +233,11 @@ export class AgentLoop {
                 tc.arguments,
                 modeForTool,
               );
-            else decision = modeForTool === "plan" ? "deny" : "allow";
+            else
+              decision =
+                modeForTool === "plan" || !BUILT_IN_TOOLS.has(tc.name)
+                  ? "deny"
+                  : "allow";
             yield {
               type: "permission.decided",
               runId,
@@ -258,13 +285,23 @@ export class AgentLoop {
             };
             await this.persist(sessionId, runId, toolMsg);
             await this.opts.contextManager.append(sessionId, runId, toolMsg);
-            yield {
-              type: "tool.completed",
-              runId,
-              toolName: tc.name,
-              toolCallId: tc.id,
-              result: toolResultContent,
-            };
+            if (result.success && !result.isError) {
+              yield {
+                type: "tool.completed",
+                runId,
+                toolName: tc.name,
+                toolCallId: tc.id,
+                result: toolResultContent,
+              };
+            } else {
+              yield {
+                type: "tool.failed",
+                runId,
+                toolName: tc.name,
+                toolCallId: tc.id,
+                error: toolResultContent || "Tool reported failure",
+              };
+            }
           } catch (e) {
             const msg = (e as Error).message;
             const toolMsg: ModelMessage = {
@@ -285,8 +322,20 @@ export class AgentLoop {
         }
 
         if (iterations >= maxIter) {
-          finalContent = content;
+          iterationLimitError = `Maximum iterations (${maxIter}) reached before the model returned a final response`;
+          break;
         }
+      }
+
+      if (iterationLimitError) {
+        this.opts.runManager.fail(runId);
+        yield {
+          type: "run.failed",
+          runId,
+          sessionId,
+          error: iterationLimitError,
+        };
+        return;
       }
 
       this.opts.runManager.complete(runId);

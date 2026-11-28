@@ -87,8 +87,8 @@ The docs site is static and takes no part in the loop.
 - Register in `src/tools/index.ts`. `ToolRegistry.register` throws on duplicate names.
 - Read-only tools belong in `PLAN_ALLOWED` (`agent/permissions/permissions.ts`);
   destructive ones go in `CRITICAL_TOOLS`. PLAN mode hides non-allowed tools via
-  `definitionsForMode()`; unknown MCP tools auto-allow in AGENT mode, so treat
-  third-party MCP servers as trusted.
+  `definitionsForMode()`; unknown MCP tools require TUI approval and are denied
+  in headless runs because no approval UI is available.
 - Filesystem access must go through `resolveSafePath(ctx.workspaceRoot, path)`.
   Shell/git go through `execCommand` with `cwd` set. Report real exit codes:
   `success: false, isError: true` on failure (never `success: true` with an error message).
@@ -155,7 +155,9 @@ The docs site is static and takes no part in the loop.
   through `ToolExecutor`. Test through the executor or pass full inputs.
 - `messageStore` (in-memory context) vs `messageRepo` (SQLite truth) — writes go to
   both, reads for the model come from the store.
-- Headless runs have no approval UI: AGENT auto-allows, PLAN auto-denies.
+- Headless runs have no approval UI: AGENT auto-allows built-in tools that
+  require approval in the TUI, while unknown MCP tools and PLAN-restricted tools
+  are denied.
 - `AgentEvent` is the UI contract: add variants in `events.ts` and handle them in
   **both** `ui/app.tsx` and `cli/cli.ts`.
 - `MockProvider` messages must name the right key env var per provider.

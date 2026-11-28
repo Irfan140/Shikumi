@@ -41,7 +41,7 @@ export async function runSetup() {
   const defaults = PROVIDER_DEFAULTS[provider];
 
   const apiKey = await prompt(
-    `${defaults.keyLabel} (${defaults.keyPrefix}...), leave empty to keep Mock: `,
+    `${defaults.keyLabel} (${defaults.keyPrefix}...), leave empty for no saved key: `,
   );
   const model = await prompt(`Model [${defaults.model}]: `);
   const baseUrl = await prompt(
@@ -54,22 +54,46 @@ export async function runSetup() {
       existing = JSON.parse(readFileSync(cfgPath, "utf-8"));
     } catch {}
   }
-  const modelCfg: Record<string, unknown> = {
-    ...((existing.model as Record<string, unknown>) ?? {}),
-  };
-  modelCfg.provider = provider;
-  if (apiKey) modelCfg.apiKey = apiKey;
-  modelCfg.name = model || defaults.model;
-  if (baseUrl) modelCfg.baseUrl = baseUrl;
+  const modelCfg = buildSetupModelConfig(
+    existing.model,
+    provider,
+    apiKey,
+    model,
+    baseUrl,
+  );
   const next = { ...existing, model: modelCfg };
   mkdirSync(join(process.cwd(), ".shikumi"), { recursive: true });
   writeFileSync(cfgPath, JSON.stringify(next, null, 2), "utf-8");
   console.log(`\n✓ Wrote ${cfgPath} (gitignored, not published)`);
   console.log(`  provider: ${provider} · model: ${modelCfg.name}`);
-  if (!apiKey && !(modelCfg.apiKey as string | undefined))
+  if (!modelCfg.apiKey && !process.env[defaults.keyLabel])
     console.log(
       `No key set — running with MockProvider. Add a key later via \`shikumi setup\` or \`shikumi config set model.apiKey <key>\` (or env ${defaults.keyLabel})`,
     );
+}
+
+export function buildSetupModelConfig(
+  existingModel: unknown,
+  provider: ProviderName,
+  apiKey: string,
+  model: string,
+  baseUrl: string,
+): Record<string, unknown> {
+  const defaults = PROVIDER_DEFAULTS[provider];
+  const previousModel =
+    existingModel &&
+    typeof existingModel === "object" &&
+    !Array.isArray(existingModel)
+      ? (existingModel as Record<string, unknown>)
+      : {};
+
+  return {
+    ...previousModel,
+    provider,
+    apiKey: apiKey || undefined,
+    name: model || defaults.model,
+    baseUrl: baseUrl || defaults.baseUrl,
+  };
 }
 
 export async function setConfigValue(key: string, value: string) {

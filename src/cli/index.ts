@@ -2,6 +2,7 @@
 import { render } from "ink";
 import React from "react";
 import { createApp } from "../application/bootstrap/create-app.js";
+import { redactConfigSecrets } from "../config/redact.js";
 import { AppUI } from "../ui/app.js";
 import { listSessions, runPrompt } from "./cli.js";
 
@@ -68,16 +69,7 @@ async function main() {
     }
     const { loadConfig } = await import("../config/config.js");
     const cfg = loadConfig();
-    const redacted = {
-      ...cfg,
-      model: {
-        ...cfg.model,
-        apiKey: cfg.model.apiKey
-          ? `${cfg.model.apiKey.slice(0, 7)}…${cfg.model.apiKey.slice(-4)}`
-          : undefined,
-      },
-    };
-    console.log(JSON.stringify(redacted, null, 2));
+    console.log(JSON.stringify(redactConfigSecrets(cfg), null, 2));
     console.log(
       "\nBYOK: set via `shikumi setup`, `shikumi config set model.provider openai|groq` + `shikumi config set model.apiKey <key>`, env OPENAI_API_KEY / GROQ_API_KEY, or .shikumi/config.json",
     );

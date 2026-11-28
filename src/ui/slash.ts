@@ -1,6 +1,7 @@
 import type { ModelMessage } from "../agent/models/model-types.js";
 import { createModelProvider } from "../agent/models/providers/openai-provider.js";
 import type { App } from "../application/bootstrap/create-app.js";
+import { redactConfigSecrets } from "../config/redact.js";
 import { DEFAULT_GROQ_MODEL, DEFAULT_OPENAI_MODEL } from "../config/schema.js";
 
 export type SlashSayKind = "system" | "agent" | "user";
@@ -428,16 +429,7 @@ const configCommand: SlashCommand = {
   usage: "",
   run: async (_args, ctx) => {
     const cfg = ctx.app.config;
-    const redacted = {
-      ...cfg,
-      model: {
-        ...cfg.model,
-        apiKey: cfg.model.apiKey
-          ? `${cfg.model.apiKey.slice(0, 7)}…${cfg.model.apiKey.slice(-4)}`
-          : undefined,
-      },
-    };
-    ctx.say(JSON.stringify(redacted, null, 2), "system");
+    ctx.say(JSON.stringify(redactConfigSecrets(cfg), null, 2), "system");
   },
 };
 

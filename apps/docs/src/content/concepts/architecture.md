@@ -36,7 +36,7 @@ The docs site is a separate static Vite app. It is not part of the agent loop.
 ## Data flow
 
 1. **Compose once** — `createApp()` (`src/application/bootstrap/create-app.ts`) loads config, opens SQLite (or in-memory fallback), and wires `SessionManager`, `ToolRegistry` + built-ins, `McpManager`, the model provider, `ContextManager`, `RunManager`, and `AgentLoop`.
-2. **Run loop** — `AgentLoop` persists the user message, builds context (last 100 messages + mode-specific system prompt), and streams the model. Tool calls go through `needsPermission()`; in the TUI an approval prompt (`y` / `n` / `a`, `Tab` to switch mode and allow) resolves via `requestPermission`. Headless `shikumi run` allows in AGENT mode and denies in PLAN mode.
+2. **Run loop** — `AgentLoop` persists the user message, builds context (last 100 messages + mode-specific system prompt), and streams the model. Tool calls go through `needsPermission()`; in the TUI an approval prompt (`y` / `n` / `a`, `Tab` to switch mode and allow) resolves via `requestPermission`. Headless `shikumi run` auto-allows built-in tools in AGENT mode but denies unknown MCP tools because it has no approval UI; PLAN-restricted tools are denied.
 3. **Execute** — `ToolExecutor` parses arguments against the tool's Zod schema, runs it, and appends the result to both the SQLite `messages` table and the in-memory `MessageStore`. The loop repeats until the model answers without tool calls (max 10 iterations).
 4. **Events** — every step is emitted as an `AgentEvent` (`run.started`, `model.text.delta`, `tool.completed`, …), which is what the TUI renders. Headless mode prints the same events as text.
 
