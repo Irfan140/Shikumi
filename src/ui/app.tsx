@@ -476,8 +476,6 @@ export function AppUI({
       } else {
         await app.preloadSession(sid);
       }
-      const hasMcp = Object.keys(app.config.mcpServers).length > 0;
-      if (hasMcp) await app.mcpManager.connectAll().catch(() => {});
       for await (const ev of app.agentLoop.run(sid, value, { mode })) {
         switch (ev.type) {
           case "model.started": {
