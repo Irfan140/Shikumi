@@ -267,13 +267,23 @@ export class AgentLoop {
             };
             await this.persist(sessionId, runId, toolMsg);
             await this.opts.contextManager.append(sessionId, runId, toolMsg);
-            yield {
-              type: "tool.completed",
-              runId,
-              toolName: tc.name,
-              toolCallId: tc.id,
-              result: toolResultContent,
-            };
+            if (result.success && !result.isError) {
+              yield {
+                type: "tool.completed",
+                runId,
+                toolName: tc.name,
+                toolCallId: tc.id,
+                result: toolResultContent,
+              };
+            } else {
+              yield {
+                type: "tool.failed",
+                runId,
+                toolName: tc.name,
+                toolCallId: tc.id,
+                error: toolResultContent || "Tool reported failure",
+              };
+            }
           } catch (e) {
             const msg = (e as Error).message;
             const toolMsg: ModelMessage = {
