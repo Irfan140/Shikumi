@@ -3,7 +3,7 @@ import type { MessageRepository } from "../../sessions/repository.js";
 import type { ContextManager } from "../context/context-manager.js";
 import type { ModelProvider } from "../models/model-provider.js";
 import type { ModelMessage } from "../models/model-types.js";
-import { needsPermission } from "../permissions/permissions.js";
+import { BUILT_IN_TOOLS, needsPermission } from "../permissions/permissions.js";
 import { ToolExecutor } from "../tools/tool-executor.js";
 import type { ToolRegistry } from "../tools/tool-registry.js";
 import type { ToolContext } from "../tools/tool.js";
@@ -210,7 +210,11 @@ export class AgentLoop {
                 tc.arguments,
                 modeForTool,
               );
-            else decision = modeForTool === "plan" ? "deny" : "allow";
+            else
+              decision =
+                modeForTool === "plan" || !BUILT_IN_TOOLS.has(tc.name)
+                  ? "deny"
+                  : "allow";
             yield {
               type: "permission.decided",
               runId,
