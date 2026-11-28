@@ -43,23 +43,32 @@ export class McpManager {
         await activeClient.connect(transport);
         const listed = await activeClient.listTools();
         for (const t of listed.tools) {
-          const adapted = adaptMcpTool(
-            {
-              name: t.name,
-              description: t.description,
-              inputSchema: t.inputSchema as Record<string, unknown>,
-            },
-            async (toolName, args) => {
-              const res = await activeClient.callTool({
-                name: toolName,
-                arguments: args as Record<string, unknown>,
-              });
-              return res as {
-                content: { type: string; text?: string }[];
-                isError?: boolean;
-              };
-            },
-          );
+          let adapted: Tool;
+          try {
+            adapted = adaptMcpTool(
+              {
+                name: t.name,
+                description: t.description,
+                inputSchema: t.inputSchema as Record<string, unknown>,
+              },
+              async (toolName, args) => {
+                const res = await activeClient.callTool({
+                  name: toolName,
+                  arguments: args as Record<string, unknown>,
+                });
+                return res as {
+                  content: { type: string; text?: string }[];
+                  isError?: boolean;
+                };
+              },
+            );
+          } catch (error) {
+            console.error(
+              `[mcp] skipped tool ${name}/${t.name} with invalid input schema:`,
+              (error as Error).message,
+            );
+            continue;
+          }
           try {
             this.registry.register(adapted);
             registeredTools.push(adapted);
