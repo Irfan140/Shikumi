@@ -2,7 +2,7 @@ import type {
   ModelRequest,
   ModelResponse,
   ModelStreamEvent,
-} from "./model-types.js";
+} from "./model-types.ts";
 
 export interface ModelProvider {
   readonly name: string;

@@ -1,4 +1,4 @@
-import type { ModelMessage } from "../models/model-types.js";
+import type { ModelMessage } from "../models/model-types.ts";
 
 export interface MessageStore {
   append(

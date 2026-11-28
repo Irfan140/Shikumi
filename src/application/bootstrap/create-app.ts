@@ -1,23 +1,23 @@
 import {
   ContextManager,
   defaultSystemPrompt,
-} from "../../agent/context/context-manager.js";
-import { InMemoryMessageStore } from "../../agent/context/message-store.js";
-import { createModelProvider } from "../../agent/models/providers/openai-provider.js";
-import { AgentLoop } from "../../agent/runtime/agent-loop.js";
-import { RunManager } from "../../agent/runtime/run-manager.js";
-import { ToolRegistry } from "../../agent/tools/tool-registry.js";
-import { loadConfig } from "../../config/config.js";
-import { openDatabase } from "../../infrastructure/database/sqlite.js";
-import { createLogger } from "../../infrastructure/logging/logger.js";
-import { McpManager } from "../../mcp/manager/mcp-manager.js";
+} from "../../agent/context/context-manager.ts";
+import { InMemoryMessageStore } from "../../agent/context/message-store.ts";
+import { createModelProvider } from "../../agent/models/providers/openai-provider.ts";
+import { AgentLoop } from "../../agent/runtime/agent-loop.ts";
+import { RunManager } from "../../agent/runtime/run-manager.ts";
+import { ToolRegistry } from "../../agent/tools/tool-registry.ts";
+import { loadConfig } from "../../config/config.ts";
+import { openDatabase } from "../../infrastructure/database/sqlite.ts";
+import { createLogger } from "../../infrastructure/logging/logger.ts";
+import { McpManager } from "../../mcp/manager/mcp-manager.ts";
 import {
   InMemorySessionRepository,
   SqliteMessageRepository,
   SqliteSessionRepository,
-} from "../../sessions/repository.js";
-import { SessionManager } from "../../sessions/session-manager.js";
-import { registerBuiltInTools } from "../../tools/index.js";
+} from "../../sessions/repository.ts";
+import { SessionManager } from "../../sessions/session-manager.ts";
+import { registerBuiltInTools } from "../../tools/index.ts";
 
 export type App = Awaited<ReturnType<typeof createApp>>;
 

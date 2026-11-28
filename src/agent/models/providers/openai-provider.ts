@@ -1,12 +1,12 @@
 import OpenAI from "openai";
-import { ModelError } from "../../../errors/errors.js";
-import { isTracingEnabled } from "../../../infrastructure/tracing/index.js";
-import type { ModelProvider } from "../model-provider.js";
+import { ModelError } from "../../../errors/errors.ts";
+import { isTracingEnabled } from "../../../infrastructure/tracing/index.ts";
+import type { ModelProvider } from "../model-provider.ts";
 import type {
   ModelRequest,
   ModelResponse,
   ModelStreamEvent,
-} from "../model-types.js";
+} from "../model-types.ts";
 
 export const GROQ_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
 export const GROQ_DEFAULT_MODEL = "llama-3.3-70b-versatile";

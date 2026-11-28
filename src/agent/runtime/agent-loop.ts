@@ -1,14 +1,14 @@
-import { isTracingEnabled } from "../../infrastructure/tracing/index.js";
-import type { MessageRepository } from "../../sessions/repository.js";
-import type { ContextManager } from "../context/context-manager.js";
-import type { ModelProvider } from "../models/model-provider.js";
-import type { ModelMessage } from "../models/model-types.js";
-import { BUILT_IN_TOOLS, needsPermission } from "../permissions/permissions.js";
-import { ToolExecutor } from "../tools/tool-executor.js";
-import type { ToolRegistry } from "../tools/tool-registry.js";
-import type { ToolContext } from "../tools/tool.js";
-import type { AgentEvent } from "./events.js";
-import type { RunManager } from "./run-manager.js";
+import { isTracingEnabled } from "../../infrastructure/tracing/index.ts";
+import type { MessageRepository } from "../../sessions/repository.ts";
+import type { ContextManager } from "../context/context-manager.ts";
+import type { ModelProvider } from "../models/model-provider.ts";
+import type { ModelMessage } from "../models/model-types.ts";
+import { BUILT_IN_TOOLS, needsPermission } from "../permissions/permissions.ts";
+import { ToolExecutor } from "../tools/tool-executor.ts";
+import type { ToolRegistry } from "../tools/tool-registry.ts";
+import type { ToolContext } from "../tools/tool.ts";
+import type { AgentEvent } from "./events.ts";
+import type { RunManager } from "./run-manager.ts";
 
 export type PermissionHandler = (
   toolName: string,

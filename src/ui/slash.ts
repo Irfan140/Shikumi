@@ -1,8 +1,8 @@
-import type { ModelMessage } from "../agent/models/model-types.js";
-import { createModelProvider } from "../agent/models/providers/openai-provider.js";
-import type { App } from "../application/bootstrap/create-app.js";
-import { redactConfigSecrets } from "../config/redact.js";
-import { DEFAULT_GROQ_MODEL, DEFAULT_OPENAI_MODEL } from "../config/schema.js";
+import type { ModelMessage } from "../agent/models/model-types.ts";
+import { createModelProvider } from "../agent/models/providers/openai-provider.ts";
+import type { App } from "../application/bootstrap/create-app.ts";
+import { redactConfigSecrets } from "../config/redact.ts";
+import { DEFAULT_GROQ_MODEL, DEFAULT_OPENAI_MODEL } from "../config/schema.ts";
 
 export type SlashSayKind = "system" | "agent" | "user";
 

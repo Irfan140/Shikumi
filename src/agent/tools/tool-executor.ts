@@ -1,7 +1,7 @@
-import { ToolError, ToolValidationError } from "../../errors/errors.js";
-import { isTracingEnabled } from "../../infrastructure/tracing/index.js";
-import type { ToolRegistry } from "./tool-registry.js";
-import type { Tool, ToolContext, ToolResult } from "./tool.js";
+import { ToolError, ToolValidationError } from "../../errors/errors.ts";
+import { isTracingEnabled } from "../../infrastructure/tracing/index.ts";
+import type { ToolRegistry } from "./tool-registry.ts";
+import type { Tool, ToolContext, ToolResult } from "./tool.ts";
 
 export class ToolExecutor {
   constructor(private registry: ToolRegistry) {}

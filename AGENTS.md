@@ -55,7 +55,7 @@ The docs site is static and takes no part in the loop.
 
 ## 4. TypeScript conventions
 
-- ESM with **`.js` import suffixes** in `src/` (`from "./tool.js"`), `moduleResolution: bundler`.
+- ESM with source suffixes in `src/`: use `.ts` for TypeScript modules and `.tsx` for TSX modules. TypeScript rewrites relative source suffixes when emitting JavaScript.
 - Zod schemas are the contract: `src/config/schema.ts` for config, per-tool
   `inputSchema` for tools. Prefer `z` defaults/coercion at the boundary, not in `execute`.
 - Errors: throw `ShikumiError` subclasses with codes, never raw `Error` across module

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { createTool } from "../../agent/tools/tool.js";
+import { createTool } from "../../agent/tools/tool.ts";
 
 export function timeTool() {
   return createTool({

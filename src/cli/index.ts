@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 import { render } from "ink";
 import React from "react";
-import { createApp } from "../application/bootstrap/create-app.js";
-import { redactConfigSecrets } from "../config/redact.js";
-import { AppUI } from "../ui/app.js";
-import { listSessions, runPrompt } from "./cli.js";
+import { createApp } from "../application/bootstrap/create-app.ts";
+import { redactConfigSecrets } from "../config/redact.ts";
+import { AppUI } from "../ui/app.tsx";
+import { listSessions, runPrompt } from "./cli.ts";
 
 const args = process.argv.slice(2);
 const cmd = args[0];
@@ -54,20 +54,20 @@ async function main() {
     return;
   }
   if (cmd === "setup") {
-    const { runSetup } = await import("./setup.js");
+    const { runSetup } = await import("./setup.ts");
     await runSetup();
     return;
   }
   if (cmd === "config") {
     const sub = args[1];
     if (sub === "set" && args[2]) {
-      const { setConfigValue } = await import("./setup.js");
+      const { setConfigValue } = await import("./setup.ts");
       const key = args[2];
       const value = args.slice(3).join(" ");
       await setConfigValue(key, value);
       return;
     }
-    const { loadConfig } = await import("../config/config.js");
+    const { loadConfig } = await import("../config/config.ts");
     const cfg = loadConfig();
     console.log(JSON.stringify(redactConfigSecrets(cfg), null, 2));
     console.log(

@@ -8,7 +8,7 @@ Shikumi is an extensible AI agent harness that provides models with the tools, c
 
 - **Terminal TUI** — Ink + React streaming interface with PLAN (read-only) / AGENT (full) modes and permission prompts
 - **Tool System** — `ToolRegistry` + `ToolExecutor` with Zod validation, safe-path, and MCP auto-adaptation
-- **MCP Integration** — stdio & HTTP transports for external tool servers
+- **MCP Integration** — stdio transport for external tool servers
 - **Sessions** — SQLite WAL persistence, `shikumi resume <id>` restores context
 - **BYOK** — `shikumi setup` / `.shikumi/config.json` / env, never baked into builds. OpenAI **and** Groq supported (`provider: "openai" | "groq"`, `OPENAI_API_KEY` / `GROQ_API_KEY`)
 - **Observability** — LangSmith tracing for LLM and tool calls

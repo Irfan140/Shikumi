@@ -1,5 +1,5 @@
-import type { Session } from "./models.js";
-import type { MessageRepository, SessionRepository } from "./repository.js";
+import type { Session } from "./models.ts";
+import type { MessageRepository, SessionRepository } from "./repository.ts";
 
 export class SessionManager {
   constructor(
