@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import type { ToolRegistry } from "../../agent/tools/tool-registry.js";
@@ -61,6 +62,7 @@ export class McpManager {
                   isError?: boolean;
                 };
               },
+              createMcpToolName(name, t.name),
             );
           } catch (error) {
             console.error(
@@ -72,7 +74,12 @@ export class McpManager {
           try {
             this.registry.register(adapted);
             registeredTools.push(adapted);
-          } catch {}
+          } catch (error) {
+            console.error(
+              `[mcp] skipped tool ${name}/${t.name} because registration failed:`,
+              (error as Error).message,
+            );
+          }
         }
         this.clients.set(name, activeClient);
         this.tools.push(...registeredTools);
@@ -109,4 +116,19 @@ export class McpManager {
   get clientMap() {
     return this.clients;
   }
+}
+
+export function createMcpToolName(
+  serverName: string,
+  toolName: string,
+): string {
+  const readableName = `${serverName}_${toolName}`
+    .replace(/[^a-zA-Z0-9_-]/g, "_")
+    .replace(/_+/g, "_")
+    .slice(0, 43);
+  const suffix = createHash("sha256")
+    .update(`${serverName}\0${toolName}`)
+    .digest("hex")
+    .slice(0, 16);
+  return `mcp_${readableName || "tool"}_${suffix}`;
 }

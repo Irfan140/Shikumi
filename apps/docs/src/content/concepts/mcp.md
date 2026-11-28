@@ -21,6 +21,8 @@ For each server it creates `new Client({name: shikumi-<name>})` via `@modelconte
 
 On `shikumi run`, `AgentLoop` calls `mcpManager.connectAll()` before the loop so MCP tools appear alongside built-ins. In PLAN mode they are filtered unless allowed.
 
+Registered names use a stable `mcp_<server>_<tool>_<hash>` namespace so different servers can expose the same tool name. Calls still use the original name when they reach the MCP server.
+
 ## Future
 
 HTTP streaming transport and authenticated headers are scaffolded.

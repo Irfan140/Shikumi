@@ -15,10 +15,11 @@ export function adaptMcpTool(
     content: { type: string; text?: string }[];
     isError?: boolean;
   }>,
+  exposedName = def.name,
 ): Tool {
   const schema = jsonSchemaToZod(def.inputSchema, def.name);
   return createTool({
-    name: def.name,
+    name: exposedName,
     description: def.description ?? `MCP tool ${def.name}`,
     inputSchema: schema,
     execute: async (input) => {
