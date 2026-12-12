@@ -1,66 +1,47 @@
 import { useEffect, useState } from "react";
-import { Markdown } from "../components/Markdown";
+import { ArrowLeft, ArrowRight, ArrowUpRight, ChevronRight, List } from "lucide-react";
+import { type Page, repo } from "../content/library";
 import { prevNext } from "../content/nav";
+import Markdown, { CopyButton } from "../components/Markdown";
+import Architecture from "../components/Architecture";
 
-const rawModules = import.meta.glob("../content/**/*.md", { query: "?raw", import: "default" }) as Record<string, () => Promise<string>>;
-
-export function DocsPage({ path, onNavigate }: { path: string; onNavigate: (p: string) => void }) {
-  const [loaded, setLoaded] = useState<{ path: string; text: string } | null>(null);
-  const file = findFile(path);
-  const loader = file ? rawModules[`../content/${file}`] : undefined;
-  const text = loader
-    ? loaded?.path === path
-      ? loaded.text
-      : "Loading…"
-    : notFoundText(path);
-
+function Contents({ page }: { page: Page }) {
+  const [active, setActive] = useState("");
   useEffect(() => {
-    if (!loader) return;
-    let cancelled = false;
-    loader()
-      .then((text) => {
-        if (!cancelled) setLoaded({ path, text });
-      })
-      .catch(() => {
-        if (!cancelled) setLoaded({ path, text: notFoundText(path) });
-      });
-    return () => { cancelled = true; };
-  }, [loader, path]);
+    const headings = Array.from(document.querySelectorAll("article h2"));
+    function update() {
+      const bottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+      const current = headings.filter(h => bottom || h.getBoundingClientRect().top <= 125).pop();
+      setActive(current?.id ?? "");
+    }
+    update();
+    window.addEventListener("scroll", update);
+    return () => window.removeEventListener("scroll", update);
+  }, [page]);
+  return <div className="contents">
+    <strong><List /> On this page</strong>
+    {page.sections.slice(1).map(s => <a key={s.id} href={s.href}
+      aria-current={active === s.id ? "location" : undefined}>{s.title}</a>)}
+    <a className="source" href={repo + "/blob/main/apps/docs/src/content/" + page.file}>View source <ArrowUpRight /></a>
+  </div>;
+}
 
-  const { prev, next } = prevNext(path);
-  return (
-    <div className="doc-page">
-      <Markdown text={text} />
-      <div className="doc-nav">
-        {prev ? <a href={`#/docs/${prev.path}`} onClick={e=>{e.preventDefault(); onNavigate(prev.path);}}>← {prev.title}</a> : <span />}
-        {next ? <a href={`#/docs/${next.path}`} onClick={e=>{e.preventDefault(); onNavigate(next.path);}}>{next.title} →</a> : <span />}
+export default function Docs({ page }: { page: Page }) {
+  const { prev, next } = prevNext(page.path);
+  return <div className="reader">
+    <article>
+      <div className="crumb"><a href="#/">Docs</a><ChevronRight />{page.group}
+        <CopyButton text={page.source} label="Copy page" /></div>
+      {page.sections.map(s => <section key={s.id}>
+        {s.id && <h2 id={s.id}><a href={s.href}>{s.title}</a></h2>}
+        <Markdown tokens={s.tokens} />
+        {!s.id && page.path === "architecture" && <Architecture />}
+      </section>)}
+      <div className="pager">
+        {prev && <a href={"#/docs/" + prev.path}><small><ArrowLeft /> Previous</small>{prev.title}</a>}
+        {next && <a className="next" href={"#/docs/" + next.path}><small>Next <ArrowRight /></small>{next.title}</a>}
       </div>
-    </div>
-  );
-}
-
-function findFile(path: string): string | undefined {
-  const map: Record<string,string> = {
-    "what-is-shikumi": "introduction/what-is-shikumi.md",
-    "why-shikumi": "introduction/why-shikumi.md",
-    "installation": "getting-started/installation.md",
-    "quick-start": "getting-started/quick-start.md",
-    "configuration": "getting-started/configuration.md",
-    "architecture": "concepts/architecture.md",
-    "agent-runtime": "concepts/agent-runtime.md",
-    "tools": "concepts/tools.md",
-    "context": "concepts/context.md",
-    "mcp": "concepts/mcp.md",
-    "sessions": "concepts/sessions.md",
-    "creating-tools": "guides/creating-tools.md",
-    "using-mcp": "guides/using-mcp.md",
-    "cli": "reference/cli.md",
-    "config-reference": "reference/configuration.md",
-    "roadmap": "reference/roadmap.md",
-  };
-  return map[path];
-}
-
-function notFoundText(path: string): string {
-  return `# Not found\nNo document for \`${path}\``;
+    </article>
+    <Contents page={page} />
+  </div>;
 }

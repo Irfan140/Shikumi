@@ -1,14 +1,32 @@
 # What is Shikumi?
 
-**From Intelligence to Action.** *An extensible AI agent harness for the terminal.*
+Shikumi is a terminal AI agent that works in your project directory. Ask it to trace a function, review a Git diff or make a change while you watch the tool calls.
 
-Shikumi is an extensible AI agent harness that provides models with the tools, context, and execution environment required to perform real-world tasks. It is written in TypeScript and runs on **Bun** — fast, modern, and built for the terminal.
+## Try a first task
 
-Shikumi is not a model. It is the harness that surrounds the model: the CLI that invokes it, the runtime that drives it, the context that grounds it, the tools that empower it, and the protocols that extend it.
+After [installing Shikumi](#/docs/installation), open a repository and launch the interactive terminal.
 
 ```bash
 shikumi
-# → Interactive TUI with streaming, plan/agent modes, and permission prompts
 ```
 
-With Shikumi, a language model becomes an agent that can read files, write code, run commands, query git, search the web, and call external tools via the Model Context Protocol (MCP) — all while preserving session state in SQLite and streaming results to your terminal.
+Start with a question that you can check against the files in your project.
+
+```text
+Find the CLI entry point. Which function handles a new prompt?
+Include the file paths in your answer.
+```
+
+The terminal starts in **PLAN**. Press **Ctrl+T** to inspect tool output. If you see **Mock**, use [provider setup](#/docs/configuration) to connect a model that can answer questions about your code.
+
+## Choose how to work
+
+- **Explore a project.** Stay in PLAN for file searches, Git history and web lookups.
+- **Make a change.** Press **Tab** for AGENT, describe the change and review write or command requests.
+- **Continue later.** Give the session a name with `/rename`. Press **Ctrl+O** to find it again.
+
+## What runs locally?
+
+The CLI, built-in tools and session database run on your machine. When you connect OpenAI or Groq, Shikumi sends prompts and relevant conversation history, including tool results, to that provider. Choose a workspace whose contents you can share.
+
+[Follow the quick start](#/docs/quick-start) or [explore the architecture](#/docs/architecture).

@@ -1,93 +1,45 @@
-import { useEffect, useState } from "react";
-import { Header } from "./components/Header";
-import { Sidebar } from "./components/Sidebar";
-import { DocsPage } from "./pages/Docs";
-import { Landing } from "./pages/Landing";
+import { useLayoutEffect, useState } from "react";
+import Header from "./components/Header";
+import Sidebar from "./components/Sidebar";
+import { pages } from "./content/library";
+import Docs from "./pages/Docs";
+import Landing from "./pages/Landing";
 
-function useHash() {
-  const [hash, setHash] = useState(location.hash);
-  useEffect(() => {
-    const fn = () => setHash(location.hash);
-    window.addEventListener("hashchange", fn);
-    return () => window.removeEventListener("hashchange", fn);
-  }, []);
-  return hash;
-}
-
-function useCopyButtons(dep: unknown) {
-  useEffect(() => {
-    const handler = () => {
-      document.querySelectorAll("pre").forEach((pre) => {
-        if ((pre as HTMLElement).dataset.copyReady === "1") return;
-        (pre as HTMLElement).dataset.copyReady = "1";
-        const btn = document.createElement("button");
-        btn.textContent = "Copy";
-        btn.className = "copy-btn";
-        btn.type = "button";
-        btn.addEventListener("click", async () => {
-          const code = pre.querySelector("code");
-          const txt = code ? code.innerText : pre.innerText.replace("Copy", "").replace("Copied!", "").trim();
-          try {
-            await navigator.clipboard.writeText(txt);
-          } catch {
-            const ta = document.createElement("textarea");
-            ta.value = txt;
-            document.body.appendChild(ta);
-            ta.select();
-            document.execCommand("copy");
-            ta.remove();
-          }
-          btn.textContent = "Copied!";
-          setTimeout(() => (btn.textContent = "Copy"), 1500);
-        });
-        pre.appendChild(btn);
-      });
-    };
-    handler();
-    const obs = new MutationObserver(handler);
-    obs.observe(document.body, { childList: true, subtree: true });
-    return () => obs.disconnect();
-  }, [dep]);
+function scrollToSection(section?: string) {
+  const target = section && document.getElementById(section);
+  if (target) target.scrollIntoView();
+  else window.scrollTo(0, 0);
 }
 
 export default function App() {
-  const hash = useHash();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const isDocs = hash.startsWith("#/docs");
-  const docPath = isDocs ? hash.replace("#/docs/", "").replace("#/docs","") || "what-is-shikumi" : null;
-  useCopyButtons(hash);
+  const [hash, setHash] = useState(location.hash);
+  const [route, section] = hash.slice(1).split("#");
+  const page = pages.find(item => route === "/docs/" + item.path);
+  useLayoutEffect(() => {
+    const navigate = () => setHash(location.hash);
+    // A second click on the current fragment does not emit hashchange.
+    function revisit(event: MouseEvent) {
+      const link = event.target instanceof Element && event.target.closest("a");
+      if (!link || link.href !== location.href || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      scrollToSection(section);
+    }
+    document.addEventListener("click", revisit);
+    window.addEventListener("hashchange", navigate);
+    return () => {
+      document.removeEventListener("click", revisit);
+      window.removeEventListener("hashchange", navigate);
+    };
+  }, [section]);
+  useLayoutEffect(() => {
+    document.title = (page?.title ?? "Overview") + " · Shikumi Docs";
+    scrollToSection(section);
+  }, [page, section]);
 
-  const navigateDocs = (p: string) => {
-    location.hash = `#/docs/${p}`;
-    setSidebarOpen(false);
-    window.scrollTo(0,0);
-  };
-
-  return (
-    <div className="app">
-      <Header onMenu={() => setSidebarOpen(v => !v)} />
-      {isDocs ? (
-        <div className="layout">
-          <Sidebar active={docPath} onNavigate={navigateDocs} open={sidebarOpen} />
-          <main className="main">
-            {docPath && <DocsPage path={docPath} onNavigate={navigateDocs} />}
-          </main>
-        </div>
-      ) : (
-        <main className="main landing-main">
-          <Landing onGetStarted={() => { location.hash = "#/docs/what-is-shikumi"; window.scrollTo(0,0); }} />
-        </main>
-      )}
-      <footer className="footer">
-        <div className="footer-inner">
-          <span>Shikumi — 仕組み · From intelligence to action.</span>
-          <nav>
-            <a href="#/docs/what-is-shikumi">Docs</a>
-            <a href="https://www.npmjs.com/package/@irfan140/shikumi" target="_blank" rel="noreferrer">npm</a>
-            <a href="https://github.com/Irfan140/Shikumi" target="_blank" rel="noreferrer">GitHub</a>
-          </nav>
-        </div>
-      </footer>
+  return <>
+    <Header path={page?.path} />
+    <div className="shell">
+      <aside><Sidebar path={page?.path} /></aside>
+      <main>{page ? <Docs key={page.path} page={page} /> : <Landing />}</main>
     </div>
-  );
+  </>;
 }

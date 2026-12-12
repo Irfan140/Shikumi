@@ -1,21 +1,34 @@
 # Sessions
 
-Sessions give continuity. Each run is tied to a `sessionId`.
+A session groups prompts, replies and tool results. Each prompt starts a new run within that session.
 
-## Lifecycle
+## Find a conversation
 
-```ts
-create → append user → loop → persist assistant/tool messages → complete/fail
-```
+Press **Ctrl+O** or enter `/sessions`. Type part of the title or ID, use the arrow keys to select a result and press Enter. The picker shows up to 100 recent sessions.
 
-Storage is SQLite WAL at `.shikumi/shikumi.db` (`sessions` + `messages` tables, `bun:sqlite`). If DB unavailable, falls back to in-memory.
+| Command | Effect |
+| --- | --- |
+| `/rename Release checklist` | Give the current session a searchable title |
+| `/resume 8ab2` | Resume the session if the ID prefix is unique |
+| `/clear` | Clear the display and keep the model context |
+| `/new` | Create a new session with an empty history |
 
-## Commands
+## Resume from the shell
+
+List the 20 most recent sessions and copy a full ID. The shell command requires the full ID.
 
 ```bash
-shikumi sessions              # list 20 recent
-shikumi resume abc123         # TUI resumed
-shikumi resume abc123 "fix"   # non-interactive continuation
+shikumi sessions
 ```
 
-Preload merges DB messages into the in-memory store before the next model call.
+```bash
+shikumi resume <session-id>
+```
+
+Add a prompt after the ID for a headless continuation. [Headless permission rules](#/docs/tools#permissions) apply.
+
+## Storage and recovery
+
+Shikumi stores sessions and messages in `.shikumi/shikumi.db` by default. SQLite uses write-ahead logging. Messages load in insertion order, including messages that share a timestamp.
+
+If SQLite cannot open, the app uses memory for the rest of the process. Sessions created in that state disappear on exit. If a session seems missing, check the project directory and [database path](#/docs/config-reference) first.

@@ -1,186 +1,81 @@
 import { useState } from "react";
-import { Architecture } from "../components/Architecture";
+import { ArrowRight, ArrowUpRight, Cable, Cpu, MessagesSquare, Terminal, Workflow, Wrench } from "lucide-react";
+import { Code, CopyButton } from "../components/Markdown";
+import { repo } from "../content/library";
 
-const INSTALL_CMD = "npm add @irfan140/shikumi";
-
-const TOOLS: { name: string; does: string; access: "read-only" | "gated" }[] = [
-  { name: "read_file", does: "Read a workspace-relative file", access: "read-only" },
-  { name: "write_file", does: "Write a file, creating parent dirs", access: "gated" },
-  { name: "list_directory", does: "List files and dirs, sorted", access: "read-only" },
-  { name: "search_files", does: "Filename + content search", access: "read-only" },
-  { name: "run_command", does: "Shell out with cwd + timeout", access: "gated" },
-  { name: "git_status / diff / log", does: "Porcelain status, diffs, history", access: "read-only" },
-  { name: "get_current_time", does: "ISO + local timestamp", access: "read-only" },
-  { name: "web_search", does: "Fetch URLs, instant-answer fallback", access: "read-only" },
+const cards = [
+  { icon: Cpu, title: "Connect a model", path: "configuration", text: "Set up OpenAI or Groq and switch models mid-session." },
+  { icon: Terminal, title: "CLI reference", path: "cli", text: "Find shell commands, shortcuts and slash commands." },
+  { icon: Wrench, title: "Tools and permissions", path: "tools", text: "See what the agent can read, change and run." },
+  { icon: MessagesSquare, title: "Sessions", path: "sessions", text: "Name conversations and pick up where you left off." },
+  { icon: Cable, title: "Connect an MCP server", path: "using-mcp", text: "Add external tools through a local stdio server." },
+  { icon: Workflow, title: "Architecture", path: "architecture", text: "Follow a prompt through the agent loop and into storage." },
 ];
 
-export function Landing({ onGetStarted }: { onGetStarted: () => void }) {
-  const [copied, setCopied] = useState(false);
-  const copy = async (t: string) => {
-    try {
-      await navigator.clipboard.writeText(t);
-    } catch {
-      const ta = document.createElement("textarea");
-      ta.value = t;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand("copy");
-      ta.remove();
-    }
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-  };
+function Stack() {
+  return <svg className="stack" viewBox="0 0 390 284" fill="none" aria-hidden="true">
+    <defs>
+      <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
+        <circle cx="7" cy="7" r="1" fill="currentColor" opacity=".18"/>
+      </pattern>
+      <path id="plane" d="m195 18 116 57-116 57L79 75Z"/>
+      <path id="edge" d="m79 75 116 57 116-57v12l-116 57L79 87Z"/>
+    </defs>
+    <rect width="390" height="284" fill="url(#dots)"/>
+    <g stroke="currentColor" opacity=".35">
+      <path d="M14 43l362 178M14 221 376 43M195 0v279M79 16v217M311 16v217" strokeDasharray="3 5"/>
+      <path d="M30 74h10m-5-5v10m315 120h10m-5-5v10M30 213h10m-5-5v10m315-176h10m-5-5v10"/>
+    </g>
+    {[112,56,0].map(y => <g key={y} transform={"translate(0 " + y + ")"} strokeLinejoin="round"
+      stroke={y ? "var(--muted)" : "#ffc369"}>
+      <use href="#edge" fill={y ? "var(--panel)" : "#b7701c"}/>
+      <use href="#plane" fill={y ? "var(--raised)" : "#f6b854"}/>
+      <path d="M195 132v12M94 88l12 6m5 2 5 3"/>
+      {!!y && <path d="m98 75 97 48 97-48" strokeDasharray="3 4" opacity=".6"/>}
+    </g>)}
+    <path d="m151 68 39 1-1 19m12 6 28-14" stroke="#25180a" strokeWidth="8"/>
+  </svg>;
+}
 
-  return (
-    <div className="landing">
-      <section className="hero">
-        <p className="eyebrow">仕組み — Terminal AI agent harness</p>
-        <h1>Shikumi</h1>
-        <p className="lede">
-          From intelligence to action. Shikumi gives a language model tools,
-          context, and a workspace — then gets out of the way. TypeScript and
-          Bun, terminal-first, yours to inspect.
-        </p>
-        <div className="hero-actions">
-          <button className="btn primary" onClick={onGetStarted}>Get started</button>
-          <a className="btn" href="https://github.com/Irfan140/Shikumi" target="_blank" rel="noreferrer">GitHub</a>
-        </div>
-        <button className={`install${copied ? " copied" : ""}`} onClick={() => copy(INSTALL_CMD)} title="Click to copy">
-          <code>$ {INSTALL_CMD}</code>
-          <span className="copy-state">{copied ? "Copied" : "Copy"}</span>
-        </button>
-        <a className="npm-link" href="https://www.npmjs.com/package/@irfan140/shikumi" target="_blank" rel="noreferrer">
-          @irfan140/shikumi on npm
-        </a>
-      </section>
-
-      <section>
-        <p className="section-label">How it works</p>
-        <h2>Three steps, no ceremony</h2>
-        <div className="steps">
-          <div className="step">
-            <div className="step-num">01</div>
-            <h3>Bring a key</h3>
-            <p><code>shikumi setup</code> stores an OpenAI or Groq key locally. No key, no problem — a mock provider demos the loop.</p>
-          </div>
-          <div className="step">
-            <div className="step-num">02</div>
-            <h3>Ask in the terminal</h3>
-            <p>The agent streams, calls tools, and shows its work. <code>/commands</code> manage sessions, models, and tools.</p>
-          </div>
-          <div className="step">
-            <div className="step-num">03</div>
-            <h3>Approve the sharp edges</h3>
-            <p>Writes and shell commands ask first — <code>y</code> once, <code>n</code> never, <code>a</code> always. PLAN mode stays read-only.</p>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <p className="section-label">Capabilities</p>
-        <h2>What the harness handles</h2>
-        <div className="grid2">
-          <div className="card">
-            <h3>PLAN / AGENT modes</h3>
-            <p>Read-only planning or full execution. <code>Tab</code> toggles; critical tools always confirm.</p>
-          </div>
-          <div className="card">
-            <h3>Two model providers</h3>
-            <p>OpenAI and Groq over one tool-calling path, switchable mid-session with <code>/model</code>. Keys stay in your env or config file.</p>
-          </div>
-          <div className="card">
-            <h3>Sessions that persist</h3>
-            <p>SQLite WAL storage with titles. <code>/sessions</code>, <code>/resume</code>, <code>/rename</code> — context survives restarts.</p>
-          </div>
-          <div className="card">
-            <h3>MCP tool servers</h3>
-            <p>External tools over MCP stdio, adapted into the same registry as built-ins. Reconnect with <code>/mcp reconnect</code>.</p>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <p className="section-label">Architecture</p>
-        <h2>One loop, explicit wiring</h2>
-        <p className="section-lede">
-          No framework magic: <code>createApp()</code> composes the model, context,
-          tools, and sessions, and <code>AgentLoop</code> drives them. The UI and the
-          headless CLI consume the same event stream.
-        </p>
-        <figure className="figure">
-          <Architecture />
-          <figcaption>
-            Runtime data flow. The docs site is a separate static app and takes
-            no part in the loop.
-          </figcaption>
-        </figure>
-        <a className="figure-link" href="#/docs/architecture">Read the architecture notes →</a>
-      </section>
-
-      <section>
-        <p className="section-label">Tools</p>
-        <h2>Built in, Zod-validated</h2>
-        <p className="section-lede">
-          Every tool declares a schema; arguments are validated before anything
-          runs. Anything external arrives through the same registry via MCP.
-        </p>
-        <table className="tool-table">
-          <thead>
-            <tr><th>Tool</th><th>Does</th><th>Access</th></tr>
-          </thead>
-          <tbody>
-            {TOOLS.map((t) => (
-              <tr key={t.name}>
-                <td><code>{t.name}</code></td>
-                <td>{t.does}</td>
-                <td>
-                  <span className={`pill${t.access === "gated" ? " gated" : ""}`}>
-                    {t.access === "gated" ? "asks first" : "read-only"}
-                  </span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <section>
-        <p className="section-label">MCP</p>
-        <h2>External tools, same registry</h2>
-        <p className="section-lede">
-          Point Shikumi at an MCP server over stdio and its tools appear
-          alongside built-ins — same permissions, same trace. HTTP transport is
-          on the roadmap.
-        </p>
-        <pre><code>{`{
-  "mcpServers": {
-    "fs": { "transport": "stdio", "command": "npx", "args": ["@mcp/server-fs", "/tmp"] }
-  }
-}`}</code></pre>
-      </section>
-
-      <section className="getting-started">
-        <p className="section-label">Getting started</p>
-        <h2>Running in a minute</h2>
-        <ol>
-          <li><span><code>git clone &lt;repo&gt; &amp;&amp; cd shikumi && bun install</code></span></li>
-          <li><span><code>cp .env.example .env.development</code> and add <code>OPENAI_API_KEY</code> or <code>GROQ_API_KEY</code> — or run <code>shikumi setup</code></span></li>
-          <li><span><code>bun run dev</code>, then type <code>/help</code> to see what the harness can do</span></li>
-        </ol>
-      </section>
-
-      <section>
-        <div className="next-panel">
-          <div>
-            <h2>Build with Shikumi</h2>
-            <p>Install it, break it, send a focused pull request.</p>
-          </div>
-          <div className="next-actions">
-            <button className="btn primary" onClick={onGetStarted}>Read the docs</button>
-            <a className="btn" href="https://github.com/Irfan140/Shikumi" target="_blank" rel="noreferrer">Star on GitHub</a>
-          </div>
-        </div>
-      </section>
+function Install() {
+  const [source, setSource] = useState(false);
+  const command = source ? "git clone " + repo + ".git\ncd Shikumi\nbun install\nbun run dev" : "bun add -g @irfan140/shikumi";
+  return <section>
+    <div className="section-title"><h2>Installation</h2><a href="#/docs/installation">Full guide <ArrowRight /></a></div>
+    <div className="snippet">
+      <div className="bar">
+        <button aria-pressed={!source} onClick={() => setSource(false)}>Bun</button>
+        <button aria-pressed={source} onClick={() => setSource(true)}>From source</button>
+        <CopyButton key={command} text={command} />
+      </div>
+      <Code text={command} />
     </div>
-  );
+    <p className="hint">Requires <a href="https://bun.sh/">Bun 1.0+</a>. {source ? "The dev command opens the terminal UI." : <>Run <code>shikumi</code> in your project to start a session.</>}</p>
+  </section>;
+}
+
+export default function Landing() {
+  return <div className="home">
+    <div className="hero">
+      <div>
+        <div className="eyebrow">Terminal AI agent</div>
+        <h1>Shikumi <span lang="ja">仕組み</span></h1>
+        <p>Explore code, review changes and run tools from your terminal. Bring your own model and decide which actions to approve.</p>
+        <div className="actions">
+          <a href="#/docs/quick-start">Quick start <ArrowRight /></a>
+          <a href="#/docs/what-is-shikumi">What is Shikumi?</a>
+        </div>
+      </div>
+      <Stack />
+    </div>
+    <Install />
+    <section><h2>Explore the docs</h2>
+      <div className="cards">
+        {cards.map(({icon: Icon, title, path, text}) => <a key={path} href={"#/docs/" + path}>
+          <Icon /><ArrowUpRight /><h3>{title}</h3><p>{text}</p>
+        </a>)}
+      </div>
+    </section>
+    <footer>Shikumi Docs <a href={repo}>GitHub <ArrowUpRight /></a></footer>
+  </div>;
 }

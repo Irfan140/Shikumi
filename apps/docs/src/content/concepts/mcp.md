@@ -1,30 +1,21 @@
-# MCP Integration
+# MCP integration
 
-Model Context Protocol (MCP) extends Shikumi with external tool servers.
+The Model Context Protocol lets Shikumi call tools provided by external programs. Shikumi currently connects to local processes over **stdio**.
 
-## Manager
+## Connection lifecycle
 
-`McpManager` (`src/mcp/manager/mcp-manager.ts`) reads `config.mcpServers`:
+The CLI asks `McpManager` to connect the configured servers. For each stdio entry, it starts the specified process, establishes a client connection and requests a tool list. The manager logs connection failures and continues with other servers.
 
-```json
-{
-  "my-server": { "transport": "stdio", "command": "node", "args": ["server.js"] },
-  "remote": { "transport": "streamable-http", "url": "https://example.com/mcp" }
-}
-```
+The schema accepts `streamable-http` entries. The manager skips them at connection time, so HTTP transport and its authentication headers are inactive.
 
-For each `stdio` server it creates `new Client({name: shikumi-<name>})` via `@modelcontextprotocol/client`, connects via `StdioClientTransport`, calls `listTools()`, and adapts each via `adaptMcpTool` into the internal `ToolRegistry`.
+## Registration and calls
 
-The config schema accepts `streamable-http` entries, but `connectAll()` currently logs and skips them. Only `stdio` servers connect; HTTP transport and authenticated headers are not implemented.
+`adaptMcpTool` converts each supported input schema to Zod. The registry uses a name derived from the server, tool and a stable hash. The adapter forwards calls to the server under their original names.
 
-## Adapter
+PLAN hides external tools. In the interactive AGENT mode they require approval. Headless runs deny them. Cancelling a run signals pending calls, but stopping server-side work depends on the server.
 
-`adaptMcpTool` converts MCP `inputSchema` to a `Tool` and proxies `callTool` → `client.callTool`. Tools are registered and unregistered on `connectAll` / `closeAll`.
+## Reconnection
 
-On `shikumi run`, `AgentLoop` calls `mcpManager.connectAll()` before the loop so MCP tools appear alongside built-ins. In PLAN mode they are filtered unless allowed.
+`/mcp reconnect` closes current clients, unregisters their tools and reconnects using the settings loaded at startup. Restart Shikumi after editing the configuration file.
 
-Registered names use a stable `mcp_<server>_<tool>_<hash>` namespace so different servers can expose the same tool name. Calls still use the original name when they reach the MCP server.
-
-## Future
-
-HTTP streaming transport and authenticated headers remain future work.
+[Configure a stdio server](#/docs/using-mcp).
