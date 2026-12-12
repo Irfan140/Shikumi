@@ -11,6 +11,7 @@ export function adaptMcpTool(
   call: (
     name: string,
     args: unknown,
+    signal?: AbortSignal,
   ) => Promise<{
     content: { type: string; text?: string }[];
     isError?: boolean;
@@ -22,8 +23,8 @@ export function adaptMcpTool(
     name: exposedName,
     description: def.description ?? `MCP tool ${def.name}`,
     inputSchema: schema,
-    execute: async (input) => {
-      const res = await call(def.name, input);
+    execute: async (input, ctx) => {
+      const res = await call(def.name, input, ctx.signal);
       const text = res.content
         .map((c) => c.text ?? JSON.stringify(c))
         .join("\n");

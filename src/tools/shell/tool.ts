@@ -14,6 +14,7 @@ export function shellTool() {
     }),
     execute: async ({ command, args, timeout }, ctx) => {
       const result = await execCommand(command, args, {
+        signal: ctx.signal,
         cwd: ctx.workspaceRoot,
         timeout,
       });

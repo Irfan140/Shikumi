@@ -76,13 +76,16 @@ export class OpenAIProvider implements ModelProvider {
     const client = await this.requestClient();
     if (!client) return mockGenerate(request, this.opts.providerHint);
     try {
-      const res = await client.chat.completions.create({
-        model: request.model || this.opts.model,
-        messages: toOpenAIMessages(request),
-        tools: request.tools.length
-          ? request.tools.map(toOpenAITool)
-          : undefined,
-      });
+      const res = await client.chat.completions.create(
+        {
+          model: request.model || this.opts.model,
+          messages: toOpenAIMessages(request),
+          tools: request.tools.length
+            ? request.tools.map(toOpenAITool)
+            : undefined,
+        },
+        { signal: request.signal },
+      );
       const choice = res.choices[0];
       return {
         content: choice.message.content ?? "",
@@ -124,14 +127,17 @@ export class OpenAIProvider implements ModelProvider {
       return;
     }
     try {
-      const stream = await client.chat.completions.create({
-        model: request.model || this.opts.model,
-        messages: toOpenAIMessages(request),
-        tools: request.tools.length
-          ? request.tools.map(toOpenAITool)
-          : undefined,
-        stream: true,
-      });
+      const stream = await client.chat.completions.create(
+        {
+          model: request.model || this.opts.model,
+          messages: toOpenAIMessages(request),
+          tools: request.tools.length
+            ? request.tools.map(toOpenAITool)
+            : undefined,
+          stream: true,
+        },
+        { signal: request.signal },
+      );
       let content = "";
       const toolCalls = new Map<number, ModelResponse["toolCalls"][number]>();
       for await (const chunk of stream) {

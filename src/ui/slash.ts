@@ -18,12 +18,14 @@ export type SlashContext = {
   app: App;
   sessionId: string | undefined;
   setSessionId: (id: string | undefined) => void;
+  setTitle?: (title: string | undefined) => void;
   say: (text: string, kind?: SlashSayKind) => void;
   renderHistory: (items: HistoryItem[]) => void;
   clear: () => void;
   getMode: () => SlashMode;
   setMode: (m: SlashMode) => void;
-  openMenu?: (menu: "settings" | "model") => void;
+  toggleDetails?: () => void;
+  openMenu?: (menu: "settings" | "model" | "sessions") => void | Promise<void>;
   exit: () => void;
 };
 
@@ -54,6 +56,7 @@ export function matchSlashCommands(token: string): SlashCommand[] {
 }
 
 const ALIASES: Record<string, string> = {
+  models: "model",
   switch: "resume",
   exit: "quit",
 };
@@ -179,6 +182,7 @@ const newCommand: SlashCommand = {
       ctx.app.workspaceRoot,
     );
     ctx.setSessionId(s.id);
+    ctx.setTitle?.(undefined);
     ctx.renderHistory([]);
     ctx.say(
       `New session ${shortId(s.id)} • ${ctx.app.config.model.provider}/${ctx.app.config.model.name}`,
@@ -192,6 +196,7 @@ const sessionsCommand: SlashCommand = {
   description: "List previous sessions",
   usage: "",
   run: async (_args, ctx) => {
+    if (ctx.openMenu) return ctx.openMenu("sessions");
     const list = await ctx.app.sessionManager.list(10);
     if (!list.length) {
       ctx.say("No previous sessions. Send a message to start one.", "system");
@@ -217,6 +222,7 @@ async function switchToSession(id: string, ctx: SlashContext): Promise<void> {
   }
   await ctx.app.preloadSession(id);
   ctx.setSessionId(id);
+  ctx.setTitle?.(s.title);
   const msgs = await ctx.app.messageStore.getBySession(id);
   ctx.renderHistory(toHistoryItems(msgs));
   ctx.say(
@@ -272,6 +278,7 @@ const renameCommand: SlashCommand = {
       return;
     }
     await ctx.app.sessionManager.rename(sid, args);
+    ctx.setTitle?.(args);
     ctx.say(`Session ${shortId(sid)} renamed to "${args}"`, "system");
   },
 };
@@ -382,6 +389,13 @@ const agentCommand: SlashCommand = {
   },
 };
 
+const detailsCommand: SlashCommand = {
+  name: "details",
+  description: "Expand or collapse tool output (Ctrl+T)",
+  usage: "",
+  run: async (_, ctx) => ctx.toggleDetails?.(),
+};
+
 const toolsCommand: SlashCommand = {
   name: "tools",
   description: "List available tools",
@@ -475,6 +489,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   modelCommand,
   planCommand,
   agentCommand,
+  detailsCommand,
   toolsCommand,
   mcpCommand,
   configCommand,

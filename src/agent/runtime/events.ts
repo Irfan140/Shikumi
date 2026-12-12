@@ -1,6 +1,7 @@
 export type AgentEvent =
   | { type: "run.started"; runId: string; sessionId: string }
   | { type: "run.completed"; runId: string; sessionId: string; result: string }
+  | { type: "run.cancelled"; runId: string; sessionId: string }
   | { type: "run.failed"; runId: string; sessionId: string; error: string }
   | { type: "model.started"; runId: string }
   | { type: "model.text.delta"; runId: string; delta: string }

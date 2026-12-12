@@ -52,11 +52,14 @@ export class McpManager {
                 description: t.description,
                 inputSchema: t.inputSchema as Record<string, unknown>,
               },
-              async (toolName, args) => {
-                const res = await activeClient.callTool({
-                  name: toolName,
-                  arguments: args as Record<string, unknown>,
-                });
+              async (toolName, args, signal) => {
+                const res = await activeClient.callTool(
+                  {
+                    name: toolName,
+                    arguments: args as Record<string, unknown>,
+                  },
+                  { signal },
+                );
                 return res as {
                   content: { type: string; text?: string }[];
                   isError?: boolean;

@@ -1,29 +1,34 @@
-# Agent Runtime
+# Agent runtime
 
-The runtime drives the agent loop: prompt → model → tool → model → final.
+A run starts with one prompt. The model can request several tools before it returns a final answer. The terminal and headless CLI consume the same events from `AgentLoop`.
 
-```
-User Input → ContextManager.buildContext() → ModelProvider.stream()
-        → toolCalls? → ToolExecutor → append tool result → loop
-        → no tools → persist assistant message → done
-```
+## Streaming events
 
-## Components
+| Event | Meaning |
+| --- | --- |
+| `run.started` | The run has a session ID and a run ID |
+| `model.text.delta` | Another fragment of assistant text arrived |
+| `model.completed` | The model returned text or tool calls |
+| `permission.requested` | The loop needs a decision before proceeding |
+| `tool.completed` or `tool.failed` | The tool returned a result or an error |
+| `run.completed` | The model returned its final response |
+| `run.failed` | The request failed or reached the iteration limit |
+| `run.cancelled` | The user stopped the run |
 
-- **AgentLoop** (`src/agent/runtime/agent-loop.ts`) — async generator yielding `AgentEvent`s: `run.started`, `model.started`, `model.text.delta`, `model.completed`, `tool.started/completed/failed`, `permission.requested`, `run.completed/failed`.
-- **RunManager** — tracks run lifecycle per session.
-- **ContextManager** — `MessageStore` append + `buildContext` (last 100 messages) + `getSystemPrompt()`.
+The loop allows ten model iterations by default. A failed tool call can still lead to a successful answer because the model receives the error as context.
 
-## Streaming & Permissions
+## Stop a run
 
-Deltas are batched 32ms to avoid TUI shake. Critical tools check `needsPermission(tool, mode)` — in PLAN only `read_*`, `git_*`, `web_search` are allowed; otherwise a permission prompt (`y/n/a`, `Tab` to switch) is yielded.
+Press **Esc twice** within 1.5 seconds in the terminal. Shikumi signals active requests, keeps partial assistant text and records a result for each unanswered tool call. The next prompt can use the earlier conversation.
+
+Cancellation does not reverse a completed write. External tools may continue if they ignore the signal.
 
 ## Tracing
 
-With `LANGSMITH_TRACING=true`, Shikumi checks the LangSmith `/info` endpoint before tracing runs, models and tools. If the check fails, Shikumi skips tracing and checks again on the next request after 60 seconds. Use `/status` to see whether tracing is paused.
+Set `LANGSMITH_TRACING=true` and provide `LANGSMITH_API_KEY` to trace runs, tools and model calls. Trace data can include prompts and tool output. Use `/status` to check tracing.
 
-Run `LANGSMITH_TRACING=false bun dev` in a POSIX shell to disable tracing for one launch. OpenAI and Groq still require network access. Use `/model mock` for offline demo responses.
+If the LangSmith reachability check fails, Shikumi skips tracing and checks again on the next request after 60 seconds. Disable tracing for one launch in a POSIX shell with the following command.
 
-## Model Providers
-
-`createModelProvider()` picks the client from `model.provider`: `openai` → `OpenAIProvider`, `groq` → `GroqProvider` (OpenAI-compatible, defaults to `https://api.groq.com/openai/v1` + `openai/gpt-oss-120b`), anything without a key → `MockProvider`.
+```bash
+LANGSMITH_TRACING=false shikumi
+```

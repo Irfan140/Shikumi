@@ -65,6 +65,7 @@ export class ToolExecutor {
         result.error,
       );
     try {
+      context.signal?.throwIfAborted();
       return await tool.execute(result.data, context);
     } catch (e) {
       if (e instanceof ToolError) throw e;

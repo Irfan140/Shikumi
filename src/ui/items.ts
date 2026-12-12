@@ -6,6 +6,6 @@ export type Item =
       id: string;
       kind: "tool";
       name: string;
-      status: "running" | "done" | "error";
+      status: "running" | "done" | "error" | "stopped";
       detail: string;
     };

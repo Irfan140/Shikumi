@@ -1,40 +1,49 @@
-# Quick Start
+# Quick start
+
+Open a project directory in your terminal. You’ll start a session, inspect a tool call and save the conversation for later. [Install the CLI](#/docs/installation) first if needed.
+
+## 1. Start a session
+
+For a demo without a model key, launch the mock provider. This example uses a POSIX shell.
 
 ```bash
-# Interactive TUI
+SHIKUMI_PROVIDER=mock shikumi
+```
+
+Type the following prompt. The demo calls `list_directory` and echoes part of the result.
+
+```text
+List files in this directory
+```
+
+Press **Ctrl+T** to inspect the tool output. Mock responses are scripted. For a real code review, exit with **Ctrl+C** and connect a provider.
+
+## 2. Connect a model
+
+```bash
+shikumi setup
 shikumi
-# → Welcome to Shikumi • Tab switch plan/agent • ↑/↓ scroll
-
-# One-off prompt
-shikumi run "list files and summarize this project"
-
-# Resume a session
-shikumi sessions
-shikumi resume <id> "continue the refactor"
-
-# Check config (keys redacted)
-shikumi config
 ```
 
-## First Run
+Choose OpenAI or Groq in the wizard. The [configuration guide](#/docs/configuration) covers environment variables and model selection. Run `/status` to confirm the provider, model and mode.
 
-1. On first launch Shikumi checks for `OPENAI_API_KEY` / `GROQ_API_KEY` or `.shikumi/config.json`. If missing, it runs with `MockProvider` and shows a BYOK banner. Run `shikumi setup` and pick `openai` or `groq` to add your own key.
-2. Type `/` for commands (`/sessions`, `/resume`, `/rename`, `/model`, `/tools`, `/mcp`, `/status`, `/help`).
-2. Press `Tab` to toggle **PLAN** (read-only, yellow) vs **AGENT** (full, green).
-3. Ask something. The agent streams, then may call tools. Critical tools (`write_file`, `run_command`) prompt `y/n/a`.
+## 3. Review a change
 
-## Example Session
+Start in **PLAN** and ask a concrete question.
 
-```
-▶ You
-list files
-
-● Harness
-◐ list_directory running…
-✓ list_directory done
-
-Harness
-Found 12 files...
+```text
+Read the README and compare the documented commands with package.json.
+Which instructions are out of date?
 ```
 
-Press `Ctrl+C` to exit, `Ctrl+U` clear line, `Tab` switch mode.
+Press **Tab** to switch to **AGENT**. Ask Shikumi to correct one instruction. At an approval prompt, press **y** to allow once or **n** to deny. Press **Esc twice** within 1.5 seconds to stop the run. Completed changes remain on disk.
+
+## 4. Return later
+
+Name your conversation with a slash command.
+
+```text
+/rename README review
+```
+
+Press **Ctrl+O** and type part of the title to find it. See [session storage](#/docs/sessions) for the database location and [CLI reference](#/docs/cli) for shortcuts.

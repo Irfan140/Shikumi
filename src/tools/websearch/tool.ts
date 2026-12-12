@@ -275,17 +275,24 @@ async function requestWithPublicAddresses(
   throw lastError ?? new Error("No public addresses available for URL");
 }
 
-async function requestPublicUrl(input: URL): Promise<SafeResponse> {
+async function requestPublicUrl(
+  input: URL,
+  signal?: AbortSignal,
+): Promise<SafeResponse> {
   let url = new URL(input);
   const deadline = Date.now() + REQUEST_TIMEOUT_MS;
   for (let redirects = 0; ; redirects++) {
+    signal?.throwIfAborted();
     const addresses = await resolvePublicAddresses(url);
+    signal?.throwIfAborted();
     const remainingTime = deadline - Date.now();
     if (remainingTime <= 0) throw new Error("Request timed out");
     const response = await requestWithPublicAddresses(
       url,
       addresses,
-      AbortSignal.timeout(remainingTime),
+      signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(remainingTime)])
+        : AbortSignal.timeout(remainingTime),
     );
     if (
       [301, 302, 303, 307, 308].includes(response.statusCode) &&
@@ -301,8 +308,8 @@ async function requestPublicUrl(input: URL): Promise<SafeResponse> {
   }
 }
 
-async function fetchUrl(input: string): Promise<string> {
-  const res = await requestPublicUrl(new URL(input));
+async function fetchUrl(input: string, signal?: AbortSignal): Promise<string> {
+  const res = await requestPublicUrl(new URL(input), signal);
   if (res.statusCode < 200 || res.statusCode >= 300) {
     throw new Error(`HTTP ${res.statusCode}`);
   }
@@ -322,9 +329,10 @@ async function fetchUrl(input: string): Promise<string> {
 async function searchDuckDuckGo(
   query: string,
   count: number,
+  signal?: AbortSignal,
 ): Promise<string | null> {
   const url = `https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`;
-  const res = await requestPublicUrl(new URL(url));
+  const res = await requestPublicUrl(new URL(url), signal);
   if (res.statusCode < 200 || res.statusCode >= 300) return null;
   if (res.contentEncoding && res.contentEncoding !== "identity") return null;
   const data = JSON.parse(res.body) as {
@@ -360,12 +368,12 @@ export function webSearchTool() {
         ),
       count: z.number().int().min(1).max(10).default(5),
     }),
-    execute: async ({ query, count }) => {
+    execute: async ({ query, count }, ctx) => {
       const trimmed = query.trim();
       const urlMatch = trimmed.match(/https?:\/\/[^\s"']+/);
       if (urlMatch) {
         try {
-          const content = await fetchUrl(urlMatch[0]);
+          const content = await fetchUrl(urlMatch[0], ctx.signal);
           return { success: true, content };
         } catch (e) {
           return {
@@ -381,7 +389,7 @@ export function webSearchTool() {
       if (domainMatch) {
         const candidate = `https://${domainMatch[0].replace(/^https?:\/\//, "")}`;
         try {
-          const content = await fetchUrl(candidate);
+          const content = await fetchUrl(candidate, ctx.signal);
           return {
             success: true,
             content: `Query: "${trimmed}"\nFetched ${candidate}:\n${content}`,
@@ -389,7 +397,7 @@ export function webSearchTool() {
         } catch {}
       }
       try {
-        const answer = await searchDuckDuckGo(trimmed, count);
+        const answer = await searchDuckDuckGo(trimmed, count, ctx.signal);
         if (answer) return { success: true, content: answer };
       } catch {}
       return {

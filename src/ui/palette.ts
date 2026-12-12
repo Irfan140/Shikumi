@@ -1,5 +1,6 @@
 import type { App } from "../application/bootstrap/create-app.ts";
 import { DEFAULT_GROQ_MODEL, DEFAULT_OPENAI_MODEL } from "../config/schema.ts";
+import type { Session } from "../sessions/models.ts";
 import {
   type SlashMode,
   findSlashCommand,
@@ -47,12 +48,28 @@ function modelChoices(app: App): Choice[] {
   return choices;
 }
 
-export function palette(input: string, app: App, mode: SlashMode): Choice[] {
+export function palette(
+  input: string,
+  app: App,
+  mode: SlashMode,
+  sessions: Session[] = [],
+): Choice[] {
   const parsed = parseSlash(input);
   if (!parsed) return [];
   const { name, args } = parsed;
   const submenu = /\s/.test(input);
-  if (submenu && name === "model") {
+  if (submenu && name === "sessions") {
+    return sessions
+      .filter((s) =>
+        `${s.title ?? ""} ${s.id}`.toLowerCase().includes(args.toLowerCase()),
+      )
+      .map((s) => ({
+        label: s.title || "Untitled",
+        detail: `${s.id.slice(0, 8)} · ${s.updatedAt.slice(0, 16).replace("T", " ")} UTC`,
+        command: `/resume ${s.id}`,
+      }));
+  }
+  if (submenu && (name === "model" || name === "models")) {
     const query = args.toLowerCase().replace(/\s+/g, " ");
     const [token, ...rest] = query.split(" ");
     const byProvider = ["openai", "groq", "mock"].some((provider) =>
@@ -94,6 +111,11 @@ export function palette(input: string, app: App, mode: SlashMode): Choice[] {
         label: "Sessions",
         detail: "Recent conversations",
         command: "/sessions",
+      },
+      {
+        label: "Tool output",
+        detail: "Toggle details · Ctrl+T",
+        command: "/details",
       },
       { label: "Status", detail: "Session and usage", command: "/status" },
       {

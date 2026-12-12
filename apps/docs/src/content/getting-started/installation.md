@@ -1,44 +1,46 @@
 # Installation
 
-Shikumi requires **Bun** (`>=1.0`).
+Shikumi runs on [Bun](https://bun.sh/). Install Bun 1.0 or later and check that your shell can find it.
 
 ```bash
-# 1. Clone
-git clone https://github.com/Irfan140/Shikumi.git
-cd shikumi
-
-# 2. Install (Bun is the only package manager)
-bun install
-
-# 3. Configure keys (BYOK)
-cp .env.example .env.development
-# edit OPENAI_API_KEY and/or GROQ_API_KEY, or run:
-bun run src/cli/index.ts setup
-# creates .shikumi/config.json (gitignored)
-
-# 4. Run
-bun run dev        # same as shikumi
-bun run src/cli/index.ts --help
+bun --version
 ```
 
-## Global via npm
+## Install the CLI
 
-Available at [npmjs.com/package/@irfan140/shikumi](https://www.npmjs.com/package/@irfan140/shikumi)
+Install [the Shikumi package](https://www.npmjs.com/package/@irfan140/shikumi) globally so you can launch it from any project.
 
 ```bash
-npm add @irfan140/shikumi
-# or
-bun add @irfan140/shikumi
-bun install -g @irfan140/shikumi
+bun add -g @irfan140/shikumi
+```
+
+```bash
 shikumi --help
-# or without install
-bunx @irfan140/shikumi
 ```
 
-## Verify
+If the command is missing, run `bun pm bin -g` and add the printed directory to your shell’s `PATH`.
+
+## Run from source
+
+Use this route if you want to work on the harness or try changes on the development branch.
+
+```bash
+git clone https://github.com/Irfan140/Shikumi.git
+cd Shikumi
+bun install
+bun run dev
+```
+
+From the repository root, replace `shikumi` in these docs with `bun run dev`. For example, `bun run dev setup` opens the provider wizard.
+
+## Verify a checkout
 
 ```bash
 bun run typecheck
-bun run build      # → dist/index.js (4 MB bundled)
-npm pack --dry-run # verify no .env / .shikumi in tarball
+bun run lint
+bun run build
 ```
+
+The build produces `dist/index.js`. To preview this documentation locally, run `bun run docs:dev` and open the local URL printed by Vite.
+
+[Start your first session](#/docs/quick-start).

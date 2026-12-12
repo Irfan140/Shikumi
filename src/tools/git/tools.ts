@@ -13,6 +13,7 @@ function gitStatusTool() {
     inputSchema: z.object({}),
     execute: async (_, ctx) => {
       const r = await execCommand("git", ["status", "--porcelain", "-b"], {
+        signal: ctx.signal,
         cwd: ctx.workspaceRoot,
       });
       if (r.failed || r.exitCode !== 0) {
@@ -30,7 +31,10 @@ function gitDiffTool() {
     inputSchema: z.object({ staged: z.boolean().optional().default(false) }),
     execute: async ({ staged }, ctx) => {
       const args = staged ? ["diff", "--staged"] : ["diff"];
-      const r = await execCommand("git", args, { cwd: ctx.workspaceRoot });
+      const r = await execCommand("git", args, {
+        signal: ctx.signal,
+        cwd: ctx.workspaceRoot,
+      });
       if (r.failed || r.exitCode !== 0) {
         const msg = r.stderr || r.stdout || "git diff failed";
         return { success: false, content: msg, isError: true };
@@ -53,7 +57,7 @@ function gitLogTool() {
       const r = await execCommand(
         "git",
         ["log", `--max-count=${count}`, "--oneline"],
-        { cwd: ctx.workspaceRoot },
+        { signal: ctx.signal, cwd: ctx.workspaceRoot },
       );
       if (r.failed || r.exitCode !== 0) {
         const msg = r.stderr || r.stdout || "git log failed";
