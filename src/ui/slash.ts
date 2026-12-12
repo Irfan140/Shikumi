@@ -23,7 +23,8 @@ export type SlashContext = {
   clear: () => void;
   getMode: () => SlashMode;
   setMode: (m: SlashMode) => void;
-  openMenu?: (menu: "settings" | "model") => void;
+  toggleDetails?: () => void;
+  openMenu?: (menu: "settings" | "model" | "sessions") => void | Promise<void>;
   exit: () => void;
 };
 
@@ -54,6 +55,7 @@ export function matchSlashCommands(token: string): SlashCommand[] {
 }
 
 const ALIASES: Record<string, string> = {
+  models: "model",
   switch: "resume",
   exit: "quit",
 };
@@ -192,6 +194,7 @@ const sessionsCommand: SlashCommand = {
   description: "List previous sessions",
   usage: "",
   run: async (_args, ctx) => {
+    if (ctx.openMenu) return ctx.openMenu("sessions");
     const list = await ctx.app.sessionManager.list(10);
     if (!list.length) {
       ctx.say("No previous sessions. Send a message to start one.", "system");
@@ -382,6 +385,13 @@ const agentCommand: SlashCommand = {
   },
 };
 
+const detailsCommand: SlashCommand = {
+  name: "details",
+  description: "Expand or collapse tool output (Ctrl+T)",
+  usage: "",
+  run: async (_, ctx) => ctx.toggleDetails?.(),
+};
+
 const toolsCommand: SlashCommand = {
   name: "tools",
   description: "List available tools",
@@ -475,6 +485,7 @@ export const SLASH_COMMANDS: SlashCommand[] = [
   modelCommand,
   planCommand,
   agentCommand,
+  detailsCommand,
   toolsCommand,
   mcpCommand,
   configCommand,

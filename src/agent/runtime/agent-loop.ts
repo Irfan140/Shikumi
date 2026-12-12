@@ -7,8 +7,11 @@ import { BUILT_IN_TOOLS, needsPermission } from "../permissions/permissions.ts";
 import { ToolExecutor } from "../tools/tool-executor.ts";
 import type { ToolRegistry } from "../tools/tool-registry.ts";
 import type { ToolContext } from "../tools/tool.ts";
+import { interruptible, interruptibleStream } from "./cancellation.ts";
 import type { AgentEvent } from "./events.ts";
 import type { RunManager } from "./run-manager.ts";
+
+type RunOptions = { mode?: string; signal?: AbortSignal };
 
 export type PermissionHandler = (
   toolName: string,
@@ -54,14 +57,18 @@ export class AgentLoop {
   async *run(
     sessionId: string,
     userInput: string,
-    runOpts?: { mode?: string },
+    runOpts?: RunOptions,
   ): AsyncIterable<AgentEvent> {
-    if (await tracingAvailable()) {
+    const trace = await interruptible(
+      tracingAvailable(),
+      runOpts?.signal,
+    ).catch(() => false);
+    if (trace) {
       let traced:
         | ((
             sessionId: string,
             userInput: string,
-            runOpts?: { mode?: string },
+            runOpts?: RunOptions,
           ) => AsyncIterable<AgentEvent>)
         | undefined;
       try {
@@ -91,11 +98,13 @@ export class AgentLoop {
   private async *_run(
     sessionId: string,
     userInput: string,
-    runOpts?: { mode?: string },
+    runOpts?: RunOptions,
   ): AsyncIterable<AgentEvent> {
     const run = this.opts.runManager.create(sessionId);
     const runId = run.id;
+    const signal = runOpts?.signal;
     const baseCtx: ToolContext = {
+      signal,
       workspaceRoot: this.opts.workspaceRoot,
       workingDirectory: this.opts.workingDirectory,
       sessionId,
@@ -124,6 +133,8 @@ export class AgentLoop {
       return;
     }
 
+    const pending = new Set<string>();
+    let partial = "";
     let iterations = 0;
     const maxIter = this.opts.maxIterations ?? 10;
     let finalContent = "";
@@ -134,12 +145,14 @@ export class AgentLoop {
 
     try {
       while (!iterationLimitError && iterations < maxIter) {
+        signal?.throwIfAborted();
         iterations++;
         yield { type: "model.started", runId };
         const messages = await this.opts.contextManager.buildContext(sessionId);
         const mode = runOpts?.mode ?? this.opts.getMode?.() ?? "agent";
         const tools = this.opts.toolRegistry.definitionsForMode(mode);
         const stream = this.opts.modelProvider.stream({
+          signal,
           messages,
           tools,
           model: this.opts.modelName,
@@ -150,13 +163,13 @@ export class AgentLoop {
               : "\n[MODE: AGENT]"),
         });
 
-        let content = "";
+        partial = "";
         let toolCalls: { id: string; name: string; arguments: string }[] = [];
         const accTools = new Map<string, { name: string; args: string }>();
 
-        for await (const ev of stream) {
+        for await (const ev of interruptibleStream(stream, signal)) {
           if (ev.type === "text.delta") {
-            content += ev.delta;
+            partial += ev.delta;
             yield { type: "model.text.delta", runId, delta: ev.delta };
           } else if (ev.type === "tool_call.delta") {
             const cur = accTools.get(ev.toolCallId) ?? { name: "", args: "" };
@@ -164,12 +177,15 @@ export class AgentLoop {
             if (ev.argsDelta) cur.args += ev.argsDelta;
             accTools.set(ev.toolCallId, cur);
           } else if (ev.type === "done") {
-            content = ev.response.content || content;
+            partial = ev.response.content || partial;
             toolCalls = ev.response.toolCalls;
             break;
           }
         }
 
+        signal?.throwIfAborted();
+        const content = partial;
+        partial = "";
         if (toolCalls.length === 0 && accTools.size) {
           toolCalls = [...accTools.entries()]
             .filter(([, v]) => v.name)
@@ -196,6 +212,7 @@ export class AgentLoop {
         };
         await this.persist(sessionId, runId, assistantMsg);
         await this.opts.contextManager.append(sessionId, runId, assistantMsg);
+        for (const tc of toolCalls) pending.add(tc.id);
         yield {
           type: "model.completed",
           runId,
@@ -204,6 +221,7 @@ export class AgentLoop {
         };
 
         for (const tc of toolCalls) {
+          signal?.throwIfAborted();
           const modeForTool = runOpts?.mode ?? this.opts.getMode?.() ?? "agent";
           if (needsPermission(tc.name, modeForTool as never)) {
             yield {
@@ -214,14 +232,13 @@ export class AgentLoop {
               input: tc.arguments,
               mode: modeForTool,
             };
+            signal?.throwIfAborted();
             const handler = this.opts.requestPermission;
             let decision: "allow" | "deny" | "always" = "deny";
             if (handler)
-              decision = await handler(
-                tc.name,
-                tc.id,
-                tc.arguments,
-                modeForTool,
+              decision = await interruptible(
+                handler(tc.name, tc.id, tc.arguments, modeForTool),
+                signal,
               );
             else
               decision =
@@ -235,6 +252,7 @@ export class AgentLoop {
               toolCallId: tc.id,
               decision,
             };
+            signal?.throwIfAborted();
             if (decision === "deny") {
               const msg = `Permission denied for ${tc.name} in ${modeForTool} mode`;
               const toolMsg: ModelMessage = {
@@ -244,6 +262,7 @@ export class AgentLoop {
               };
               await this.persist(sessionId, runId, toolMsg);
               await this.opts.contextManager.append(sessionId, runId, toolMsg);
+              pending.delete(tc.id);
               yield {
                 type: "tool.failed",
                 runId,
@@ -262,10 +281,10 @@ export class AgentLoop {
             input: tc.arguments,
           };
           try {
-            const result = await this.toolExecutor.execute(
-              tc.name,
-              tc.arguments,
-              baseCtx,
+            signal?.throwIfAborted();
+            const result = await interruptible(
+              this.toolExecutor.execute(tc.name, tc.arguments, baseCtx),
+              signal,
             );
             const toolResultContent = result.content;
             const toolMsg: ModelMessage = {
@@ -275,6 +294,7 @@ export class AgentLoop {
             };
             await this.persist(sessionId, runId, toolMsg);
             await this.opts.contextManager.append(sessionId, runId, toolMsg);
+            pending.delete(tc.id);
             if (result.success && !result.isError) {
               yield {
                 type: "tool.completed",
@@ -293,6 +313,7 @@ export class AgentLoop {
               };
             }
           } catch (e) {
+            signal?.throwIfAborted();
             const msg = (e as Error).message;
             const toolMsg: ModelMessage = {
               role: "tool",
@@ -301,6 +322,7 @@ export class AgentLoop {
             };
             await this.persist(sessionId, runId, toolMsg);
             await this.opts.contextManager.append(sessionId, runId, toolMsg);
+            pending.delete(tc.id);
             yield {
               type: "tool.failed",
               runId,
@@ -311,6 +333,7 @@ export class AgentLoop {
           }
         }
 
+        signal?.throwIfAborted();
         if (iterations >= maxIter) {
           iterationLimitError = `Maximum iterations (${maxIter}) reached before the model returned a final response`;
           break;
@@ -331,6 +354,25 @@ export class AgentLoop {
       this.opts.runManager.complete(runId);
       yield { type: "run.completed", runId, sessionId, result: finalContent };
     } catch (e) {
+      if (signal?.aborted) {
+        this.opts.runManager.cancel(runId);
+        // Complete the exchange so the next turn can still use earlier context.
+        const interrupted: ModelMessage[] = Array.from(
+          pending,
+          (toolCallId) => ({
+            role: "tool",
+            toolCallId,
+            content: "Run stopped by user. Tool result unavailable.",
+          }),
+        );
+        if (partial) interrupted.push({ role: "assistant", content: partial });
+        for (const message of interrupted) {
+          await this.persist(sessionId, runId, message);
+          await this.opts.contextManager.append(sessionId, runId, message);
+        }
+        yield { type: "run.cancelled", runId, sessionId };
+        return;
+      }
       this.opts.runManager.fail(runId);
       yield {
         type: "run.failed",

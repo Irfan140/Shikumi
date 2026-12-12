@@ -13,6 +13,8 @@ Shikumi is an extensible AI agent harness that provides models with the tools, c
 - **BYOK** — `shikumi setup` / `.shikumi/config.json` / env, never baked into builds. OpenAI **and** Groq supported (`provider: "openai" | "groq"`, `OPENAI_API_KEY` / `GROQ_API_KEY`)
 - **Observability** — LangSmith tracing for LLM and tool calls
 
+Press **Esc twice** within 1.5 seconds to stop the current run and keep the conversation open. Completed changes remain in place. Use **Ctrl+T** for tool output, **Ctrl+O** for recent sessions, **Ctrl+P** for commands and **Ctrl+J** for a new line.
+
 In the TUI, open `/settings` for common actions or `/model` to switch models. Type to filter, use the arrow keys to select, then press Enter. Esc cancels. You can also enter a model ID directly with `/model groq openai/gpt-oss-120b`. Selections last until exit.
 
 ## Architecture

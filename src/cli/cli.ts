@@ -30,7 +30,10 @@ export async function runPrompt(prompt: string, sessionId?: string) {
       else if (ev.type === "tool.failed")
         console.log(`\n✗ ${ev.toolName}: ${ev.error}`);
       else if (ev.type === "run.completed") console.log("\n— done");
-      else if (ev.type === "run.failed") {
+      else if (ev.type === "run.cancelled") {
+        console.log("\nStopped");
+        process.exitCode = 130;
+      } else if (ev.type === "run.failed") {
         console.log(`\n✗ failed: ${ev.error}`);
         process.exitCode = 1;
       }

@@ -6,7 +6,7 @@ export type Run = {
   id: string;
   sessionId: string;
   createdAt: string;
-  status: "running" | "completed" | "failed";
+  status: "running" | "completed" | "failed" | "cancelled";
 };
 
 export class RunManager {
@@ -29,6 +29,10 @@ export class RunManager {
   complete(runId: string) {
     const r = this.runs.get(runId);
     if (r) r.status = "completed";
+  }
+  cancel(runId: string) {
+    const r = this.runs.get(runId);
+    if (r) r.status = "cancelled";
   }
   fail(runId: string) {
     const r = this.runs.get(runId);

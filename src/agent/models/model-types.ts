@@ -21,6 +21,7 @@ export type ModelToolDefinition = {
 };
 
 export type ModelRequest = {
+  signal?: AbortSignal;
   messages: ModelMessage[];
   tools: ModelToolDefinition[];
   model: string;

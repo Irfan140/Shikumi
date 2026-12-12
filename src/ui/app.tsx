@@ -1,7 +1,10 @@
+import { basename } from "node:path";
 import { Box, Text, useApp, useInput, useStdout } from "ink";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { App } from "../application/bootstrap/create-app.ts";
+import type { Session } from "../sessions/models.ts";
 import type { Item } from "./items.ts";
+import { wrapRows } from "./markdown.ts";
 import { palette } from "./palette.ts";
 import {
   type HistoryItem,
@@ -74,25 +77,18 @@ export function AppUI({
   );
   const [input, setInput] = useState("");
   const [cursorOn, setCursorOn] = useState(true);
-  const hasKey = Boolean(app.config.model.apiKey);
-  const [items, setItems] = useState<Item[]>(() => {
-    const base: Item[] = [
-      {
-        id: "welcome",
-        kind: "system",
-        text: "Welcome to Shikumi  •  /settings for preferences  •  / for commands",
-      },
-    ];
-    if (!hasKey)
-      base.push({
-        id: "byok",
-        kind: "system",
-        text: "BYOK: No API key — using Mock (demo). Run `shikumi setup` or set OPENAI_API_KEY / GROQ_API_KEY / .shikumi/config.json for real LLM.",
-      });
-    return [...base, ...historyItems(initialHistory)];
-  });
+  const [items, setItems] = useState<Item[]>(() =>
+    historyItems(initialHistory),
+  );
+  const [details, setDetails] = useState(false);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [activity, setActivity] = useState("");
+  const currentRun = useRef<AbortController | null>(null);
+  const [armed, setArmed] = useState(false);
+  const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draft = useRef("");
   const [busy, setBusy] = useState(false);
-  const [streamingId, setStreamingId] = useState<string | null>(null);
+
   const [scrollOffset, setScrollOffset] = useState(0);
   const [mode, setMode] = useState<Mode>("plan");
   const [pendingPerm, setPendingPerm] = useState<PendingPerm | null>(null);
@@ -139,7 +135,7 @@ export function AppUI({
 
   // Slash-command palette derivation.
   const slashOpen = input.startsWith("/") && !busy && !pendingPerm;
-  const slashMatches = slashOpen ? palette(input, app, mode) : [];
+  const slashMatches = slashOpen ? palette(input, app, mode, sessions) : [];
   const slashSelected = slashMatches[slashIndex] ?? slashMatches[0];
   const pageSize = Math.max(1, Math.min(8, height - 19));
   const pageStart = Math.max(
@@ -147,7 +143,8 @@ export function AppUI({
     slashMatches.indexOf(slashSelected) - pageSize + 1,
   );
   const page = slashMatches.slice(pageStart, pageStart + pageSize);
-  const pickingModel = /^\/model\s/i.test(input);
+  const pickingModel = /^\/models?\s/i.test(input);
+  const pickingSession = /^\/sessions\s/i.test(input);
   const settings = /^\/settings\s/i.test(input);
 
   useEffect(() => {
@@ -207,6 +204,8 @@ export function AppUI({
     return () => {
       if (flushTimeoutRef.current) clearTimeout(flushTimeoutRef.current);
       if (modeToastRef.current) clearTimeout(modeToastRef.current);
+      if (stopTimer.current) clearTimeout(stopTimer.current);
+      currentRun.current?.abort();
     };
   }, []);
 
@@ -236,14 +235,31 @@ export function AppUI({
   // Freeze the rows while reading history, including an in-flight reply.
   const shown = frozen.current ?? items;
   const rows = useMemo(
-    () => conversationRows(shown, termWidth),
-    [shown, termWidth],
+    () => conversationRows(shown, termWidth, details),
+    [shown, termWidth, details],
   );
-  // Header, conversation margin, input, footer and spare rows for tool status.
+  const inputRows = wrapRows(
+    input.replaceAll("\t", "    "),
+    Math.max(8, termWidth - 11),
+  ).slice(-4);
+  const permissionRows = pendingPerm
+    ? wrapRows(
+        typeof pendingPerm.input === "string"
+          ? pendingPerm.input
+          : JSON.stringify(pendingPerm.input),
+        Math.max(8, termWidth - 6),
+      )
+    : [];
+  const preview = permissionRows.slice(
+    0,
+    Math.max(1, Math.min(6, height - 18)),
+  );
+  if (preview.length < permissionRows.length)
+    preview.push("… more input omitted");
   const reserved =
-    11 +
-    (modeToast ? 2 : 0) +
-    (pendingPerm ? 10 : 0) +
+    9 +
+    inputRows.length +
+    (pendingPerm ? preview.length + 7 : 0) +
     (slashOpen ? Math.max(1, page.length) + 5 : 0);
   const budget = Math.max(1, height - reserved);
   const maxOffset = Math.max(0, rows.length - budget);
@@ -265,6 +281,29 @@ export function AppUI({
     if (!next) flushQueued();
   };
 
+  const toggleDetails = () => {
+    scrollBy(Number.NEGATIVE_INFINITY);
+    setDetails((value) => !value);
+  };
+  function disarmStop() {
+    if (stopTimer.current) clearTimeout(stopTimer.current);
+    stopTimer.current = null;
+    setArmed(false);
+  }
+  async function openMenu(menu: "model" | "settings" | "sessions") {
+    if (menu === "sessions") {
+      const recent = await app.sessionManager.list(100);
+      setSessions(
+        recent.map((session) =>
+          session.id === sessionId
+            ? { ...session, title: `● ${session.title || "Untitled"}` }
+            : session,
+        ),
+      );
+    }
+    setInput(`/${menu} `);
+  }
+
   useInput((inputStr, key) => {
     // Ink strips the first Escape byte. Multiple wheel ticks may arrive together.
     if (/^\[<\d+;\d+;\d+[Mm]/.test(inputStr)) {
@@ -279,7 +318,36 @@ export function AppUI({
     }
 
     if (key.ctrl && inputStr === "c") {
+      currentRun.current?.abort();
       app.shutdown().finally(() => exit());
+      return;
+    }
+    if (key.escape && currentRun.current) {
+      if (stopTimer.current || inputStr === "\x1b") {
+        disarmStop();
+        setActivity("Stopping…");
+        currentRun.current.abort();
+        pendingPerm?.resolve("deny");
+      } else {
+        setArmed(true);
+        stopTimer.current = setTimeout(disarmStop, 1500);
+      }
+      return;
+    }
+    if (stopTimer.current) disarmStop();
+    if (key.ctrl && inputStr === "t" && !pendingPerm) {
+      toggleDetails();
+      return;
+    }
+    if (
+      !busy &&
+      !slashOpen &&
+      key.ctrl &&
+      (inputStr === "p" || inputStr === "o")
+    ) {
+      draft.current = input;
+      if (inputStr === "p") setInput("/");
+      else handleSlash("/sessions");
       return;
     }
     if (pendingPerm) {
@@ -288,7 +356,7 @@ export function AppUI({
         pendingPerm.resolve("allow");
         return;
       }
-      if (ch === "n" || key.escape) {
+      if (ch === "n") {
         pendingPerm.resolve("deny");
         return;
       }
@@ -304,6 +372,11 @@ export function AppUI({
       return;
     }
     if (slashOpen) {
+      if (key.escape) {
+        setInput(draft.current);
+        draft.current = "";
+        return;
+      }
       if (key.upArrow) {
         if (slashMatches.length)
           setSlashIndex(
@@ -317,12 +390,14 @@ export function AppUI({
         return;
       }
       if (key.tab) {
-        if (slashSelected) setInput(`${slashSelected.command} `);
+        if (slashSelected?.command === "/sessions") handleSlash("/sessions");
+        else if (slashSelected) setInput(`${slashSelected.command} `);
         return;
       }
       if (key.return) {
         if (slashSelected) handleSlash(slashSelected.command);
-        else if (!settings && !pickingModel) handleSlash(input);
+        else if (!settings && !pickingModel && !pickingSession)
+          handleSlash(input);
         return;
       }
     }
@@ -341,6 +416,10 @@ export function AppUI({
     }
     if (busy) return;
 
+    if (inputStr === "\n" || (key.ctrl && inputStr === "j")) {
+      setInput((s) => `${s}\n`);
+      return;
+    }
     if (key.return) {
       if (input.trim()) handleSubmit(input);
       return;
@@ -409,12 +488,20 @@ export function AppUI({
         clear: clearView,
         getMode: () => modeRef.current,
         setMode: changeMode,
-        openMenu: (menu) => setInput(`/${menu} `),
+        openMenu,
+        toggleDetails,
         exit: () => {
           app.shutdown().finally(() => exit());
         },
       };
       await runSlashCommand(text, ctx);
+      if (
+        !["/settings", "/sessions", "/model"].includes(text) &&
+        draft.current
+      ) {
+        setInput(draft.current);
+        draft.current = "";
+      }
     } catch (e) {
       push({
         id: uid(),
@@ -432,6 +519,9 @@ export function AppUI({
     setInput("");
     push({ id: uid(), kind: "user", text: value });
     setBusy(true);
+    const controller = new AbortController();
+    currentRun.current = controller;
+    setActivity("Thinking");
     let activeToolId: string | undefined;
     let hasText = false;
     let activeAgentId: string | null = null;
@@ -449,28 +539,32 @@ export function AppUI({
         );
         sid = s.id;
         setSessionId(sid);
-        push({
-          id: uid(),
-          kind: "system",
-          text: `session ${sid.slice(0, 8)} • ${app.config.model.provider}/${app.config.model.name}`,
-        });
+        await app.sessionManager.rename(
+          sid,
+          value.trim().replace(/\s+/g, " ").slice(0, 60),
+        );
       } else {
         await app.preloadSession(sid);
       }
-      for await (const ev of app.agentLoop.run(sid, value)) {
+      for await (const ev of app.agentLoop.run(sid, value, {
+        signal: controller.signal,
+      })) {
         switch (ev.type) {
           case "model.started": {
             const id = uid();
             hasText = false;
             activeAgentId = id;
             activeAgentIdRef.current = id;
-            setStreamingId(id);
+            setActivity("Thinking");
             push({ id, kind: "agent", text: "", streaming: true });
             break;
           }
           case "model.text.delta": {
             if (activeAgentId) {
-              if (ev.delta) hasText = true;
+              if (!hasText && ev.delta) {
+                hasText = true;
+                setActivity("Writing");
+              }
               queuedFlushRef.current += ev.delta;
               scheduleFlush();
             }
@@ -485,7 +579,6 @@ export function AppUI({
               // The final content includes any deltas buffered during scrollback.
               queuedFlushRef.current = "";
               update(activeAgentId, { text: ev.content, streaming: false });
-              setStreamingId(null);
             } else if (ev.content) {
               push({
                 id: uid(),
@@ -499,6 +592,11 @@ export function AppUI({
             break;
           }
           case "tool.started":
+            setActivity(
+              ev.toolName === "web_search"
+                ? "Searching the web"
+                : `Running ${ev.toolName.replaceAll("_", " ")}`,
+            );
             activeToolId = uid();
             push({
               id: activeToolId,
@@ -525,17 +623,25 @@ export function AppUI({
             activeToolId = undefined;
             break;
           case "permission.requested":
-            push({
-              id: uid(),
-              kind: "system",
-              text: `⚑ permission needed: ${ev.toolName} ${JSON.stringify(ev.input).slice(0, 200)} in ${ev.mode}`,
-            });
+            setActivity("Waiting for approval");
             break;
           case "permission.decided":
+            if (ev.decision === "deny")
+              push({
+                id: uid(),
+                kind: "system",
+                text: `Denied ${ev.toolName}`,
+              });
+            break;
+          case "run.cancelled":
+            scrollBy(Number.NEGATIVE_INFINITY);
+            flushBufferedText();
+            if (activeAgentId) update(activeAgentId, { streaming: false });
+            if (activeToolId) update(activeToolId, { status: "stopped" });
             push({
               id: uid(),
               kind: "system",
-              text: `→ ${ev.toolName}: ${ev.decision}`,
+              text: "Stopped · You can continue in this session.",
             });
             break;
           case "run.failed": {
@@ -559,7 +665,7 @@ export function AppUI({
               flushBufferedText();
               update(activeAgentId, { streaming: false });
             }
-            setStreamingId(null);
+
             activeAgentIdRef.current = null;
             break;
           }
@@ -580,53 +686,64 @@ export function AppUI({
       }
       flushBufferedText();
       setBusy(false);
-      setStreamingId(null);
+      currentRun.current = null;
+      setActivity("");
+      setPendingPerm(null);
+      disarmStop();
       activeAgentIdRef.current = null;
     }
   }
 
+  const model = app.config.model;
+  const accent = mode === "plan" ? "cyan" : "green";
+  const demo = app.modelProvider.name === "mock";
+  const stopping = currentRun.current?.signal.aborted;
   return (
     <Box flexDirection="column" paddingX={1}>
-      <Box
-        borderStyle="round"
-        borderColor="cyan"
-        paddingX={1}
-        justifyContent="space-between"
-      >
-        <Text bold color="cyan">
-          ⬢ Shikumi
+      <Box justifyContent="space-between">
+        <Text wrap="truncate-end">
+          <Text bold color="cyanBright">
+            Shikumi
+          </Text>{" "}
+          <Text color="gray">{basename(app.workspaceRoot)}</Text>
         </Text>
-        <Text color="white" wrap="truncate-end">
-          {app.config.model.provider}/{app.config.model.name} ·{" "}
-          {sessionId ? sessionId.slice(0, 8) : "new session"} ·{" "}
-          {busy
-            ? "working"
-            : app.modelProvider.name === "mock"
-              ? "demo"
-              : "ready"}
+        <Text wrap="truncate-end">
+          {sessionId ? sessionId.slice(0, 8) : "New session"}
         </Text>
       </Box>
-
-      {modeToast ? (
-        <Box marginTop={1}>
-          <Text color={mode === "plan" ? "yellow" : "green"} bold>
-            {" "}
-            ── {modeToast} ──
-          </Text>
-        </Box>
-      ) : null}
-      <Box flexDirection="column" marginTop={1}>
-        {visible.length > 0 && (
-          <Text wrap="truncate-end">{visible.join("\n")}</Text>
-        )}
-        {busy && !streamingId && !scrollOffset ? (
-          <Box paddingLeft={2}>
-            <Spinner active />
-            <Text color="yellow"> running tools…</Text>
+      <Text color="gray">{"─".repeat(Math.max(1, termWidth - 2))}</Text>
+      <Box flexDirection="column" height={budget} overflow="hidden">
+        {!items.length && !slashOpen && !busy && budget >= 5 ? (
+          <Box
+            flexDirection="column"
+            flexGrow={1}
+            justifyContent="center"
+            alignItems="center"
+          >
+            <Text bold wrap="truncate-end">
+              What would you like to work on?
+            </Text>
+            <Text color="gray" wrap="truncate-end">
+              {demo
+                ? "Offline demo · /model to connect a provider"
+                : "Ask about your project or describe a change"}
+            </Text>
           </Box>
+        ) : visible.length > 0 ? (
+          <Text wrap="truncate-end">{visible.join("\n")}</Text>
         ) : null}
       </Box>
-
+      <Box justifyContent="space-between">
+        <Text wrap="truncate-end">
+          <Text bold color={accent}>
+            {mode.toUpperCase()}
+          </Text>{" "}
+          {demo ? "Mock · offline" : `${model.name}  ·  ${model.provider}`}
+        </Text>
+        <Text color="gray" wrap="truncate-end">
+          {modeToast || (details ? "Tools expanded" : "Tab mode")}
+        </Text>
+      </Box>
       {pendingPerm ? (
         <Box
           marginTop={1}
@@ -635,23 +752,13 @@ export function AppUI({
           paddingX={1}
           flexDirection="column"
         >
-          <Text bold color="yellow">
-            ⚑ Permission required ({pendingPerm.mode})
+          <Text bold color="yellow" wrap="truncate-end">
+            Permission required · {pendingPerm.toolName} ·{" "}
+            {pendingPerm.mode.toUpperCase()}
           </Text>
-          <Text color="white">
-            Allow{" "}
-            <Text bold color="yellow">
-              {pendingPerm.toolName}
-            </Text>{" "}
-            ?
-          </Text>
-          <Text color="gray" dimColor>
-            {JSON.stringify(pendingPerm.input).slice(0, 300)}
-          </Text>
-          <Text color="yellow">
-            {" "}
-            y = allow once · n/Esc = deny · a = always allow{" "}
-            {pendingPerm.toolName} · Tab switch mode & allow
+          <Text>{preview.join("\n")}</Text>
+          <Text color="yellow" wrap="truncate-end">
+            y allow once · n deny · a always allow · Tab switch mode and allow
           </Text>
         </Box>
       ) : null}
@@ -664,7 +771,13 @@ export function AppUI({
           flexDirection="column"
         >
           <Text color="cyan" bold wrap="truncate-end">
-            {pickingModel ? "Choose model" : settings ? "Settings" : "Commands"}
+            {pickingModel
+              ? "Choose model"
+              : settings
+                ? "Settings"
+                : pickingSession
+                  ? "Recent sessions"
+                  : "Commands"}
             {slashSelected
               ? `   ${slashMatches.indexOf(slashSelected) + 1}/${slashMatches.length}`
               : ""}
@@ -674,7 +787,9 @@ export function AppUI({
             <Text color="yellow" wrap="truncate-end">
               {pickingModel
                 ? "Use /model <provider> <model ID>"
-                : "No matches · Esc to close"}
+                : pickingSession && !sessions.length
+                  ? "No previous sessions · Esc to close"
+                  : "No matches · Esc to close"}
             </Text>
           ) : (
             page.map((choice) => {
@@ -714,45 +829,49 @@ export function AppUI({
         </Box>
       ) : null}
       <Box
-        marginTop={1}
-        borderStyle="single"
-        borderColor={
-          pendingPerm ? "yellow" : mode === "plan" ? "yellow" : "green"
-        }
+        borderStyle="round"
+        borderColor={busy ? "yellow" : accent}
         paddingX={1}
-        justifyContent="space-between"
       >
-        <Box flexGrow={1} gap={1}>
-          <Text color={pendingPerm ? "yellow" : busy ? "yellow" : "cyan"} bold>
-            {pendingPerm ? "⚑ " : busy ? "● " : "› "}
-          </Text>
-          <Text color={input ? "white" : "gray"} wrap="truncate-start">
-            {pendingPerm
-              ? `Waiting for ${pendingPerm.toolName}… (y/n/a)`
-              : input || (busy ? "working — please wait…" : "Ask something…")}
-          </Text>
-          {!busy && !pendingPerm ? (
-            <Text color="cyan">{cursorOn ? "▌" : " "}</Text>
-          ) : null}
-        </Box>
-        <Box gap={1}>
-          <Text color="gray" dimColor>
-            {slashOpen ? "↵ choose" : "↵ send"}
-          </Text>
-          <Text color={mode === "plan" ? "yellow" : "green"} bold>
-            {mode === "plan" ? "◐ PLAN" : "● AGENT"}
-          </Text>
-          <Text color="gray" dimColor>
-            Tab
-          </Text>
-        </Box>
+        {busy ? (
+          <Box gap={1}>
+            <Spinner active />
+            <Text
+              wrap="truncate-end"
+              color={armed ? "yellowBright" : "white"}
+              bold={armed}
+            >
+              {armed ? "Press Esc again to stop" : activity || "Working…"}
+            </Text>
+          </Box>
+        ) : (
+          <Box gap={1}>
+            <Text color={accent} bold>
+              ›
+            </Text>
+            <Text color={input ? "white" : "gray"}>
+              {input ? inputRows.join("\n") : "Ask anything…"}
+              <Text color={accent}>{cursorOn ? "▌" : " "}</Text>
+            </Text>
+          </Box>
+        )}
       </Box>
-      <Text color={scrollOffset ? "yellow" : "gray"} wrap="truncate-end">
+      <Text
+        color={scrollOffset || armed ? "yellow" : "gray"}
+        wrap="truncate-end"
+      >
         {scrollOffset
-          ? `▲ History · Ctrl+G latest · rows ${start + 1}–${start + visible.length}/${rows.length}`
-          : "↑↓ / wheel / PgUp/PgDn scroll • /settings • /model • Ctrl+C exit"}
-        {pendingPerm ? " • y/n/a permission" : ""}
-        {sessionId ? ` • resume ${sessionId.slice(0, 8)}` : ""}
+          ? `▲ History · Ctrl+G latest · ${start + 1}–${start + visible.length}/${rows.length}  `
+          : ""}
+        {busy
+          ? stopping
+            ? "Stopping…"
+            : activity
+              ? "Esc twice stop   Ctrl+T tool details"
+              : ""
+          : slashOpen
+            ? "Type to filter"
+            : "Ctrl+P commands   Ctrl+O sessions   Ctrl+J newline   Ctrl+C exit"}
       </Text>
     </Box>
   );

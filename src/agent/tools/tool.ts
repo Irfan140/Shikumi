@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export type ToolContext = {
+  signal?: AbortSignal;
   workspaceRoot: string;
   workingDirectory: string;
   sessionId: string;
