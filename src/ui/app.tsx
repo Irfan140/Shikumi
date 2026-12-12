@@ -1,6 +1,5 @@
 import { Box, Text, useApp, useInput, useStdout } from "ink";
 import React, { useEffect, useRef, useState } from "react";
-import type { AgentEvent } from "../agent/runtime/events.ts";
 import type { App } from "../application/bootstrap/create-app.ts";
 import type { Item } from "./items.ts";
 import {
@@ -52,10 +51,20 @@ type PendingPerm = {
   resolve: (v: "allow" | "deny" | "always") => void;
 };
 
+function historyItems(entries: HistoryItem[]): Item[] {
+  return entries.slice(-60).map((entry): Item => {
+    const id = uid();
+    if (entry.kind === "tool") return { ...entry, id, status: "done" };
+    if (entry.kind === "agent") return { ...entry, id, streaming: false };
+    return { ...entry, id };
+  });
+}
+
 export function AppUI({
   app,
   initialSessionId,
-}: { app: App; initialSessionId?: string }) {
+  initialHistory = [],
+}: { app: App; initialSessionId?: string; initialHistory?: HistoryItem[] }) {
   const { exit } = useApp();
   const { stdout } = useStdout();
   const term = stdout as unknown as { rows?: number; columns?: number };
@@ -81,7 +90,7 @@ export function AppUI({
         kind: "system",
         text: "BYOK: No API key — using Mock (demo). Run `shikumi setup` or set OPENAI_API_KEY / GROQ_API_KEY / .shikumi/config.json for real LLM.",
       });
-    return base;
+    return [...base, ...historyItems(initialHistory)];
   });
   const [busy, setBusy] = useState(false);
   const [streamingId, setStreamingId] = useState<string | null>(null);
@@ -92,7 +101,6 @@ export function AppUI({
   const [slashIndex, setSlashIndex] = useState(0);
   const modeToastRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const allowedAlwaysRef = useRef<Set<string>>(new Set());
-  const pendingDeltaRef = useRef("");
   const flushTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeAgentIdRef = useRef<string | null>(null);
   const modeRef = useRef<Mode>(mode);
@@ -100,9 +108,6 @@ export function AppUI({
   const scrollOffsetRef = useRef<number>(scrollOffset);
   const queuedItemsRef = useRef<Item[]>([]);
   const queuedFlushRef = useRef<string>("");
-  useEffect(() => {
-    modeRef.current = mode;
-  }, [mode]);
   useEffect(() => {
     itemsRef.current = items;
   }, [items]);
@@ -118,6 +123,12 @@ export function AppUI({
     if (modeToastRef.current) clearTimeout(modeToastRef.current);
     setModeToast(`↦ ${nm.toUpperCase()}${suffix}`);
     modeToastRef.current = setTimeout(() => setModeToast(null), 1500);
+  };
+
+  const changeMode = (next: Mode, suffix = "") => {
+    modeRef.current = next;
+    setMode(next);
+    flashModeToast(next, suffix);
   };
 
   // Slash-command palette derivation.
@@ -140,24 +151,20 @@ export function AppUI({
     if (queuedItemsRef.current.length === 0 && !queuedFlushRef.current) return;
     const toAdd = queuedItemsRef.current;
     queuedItemsRef.current = [];
-    const extraDelta = queuedFlushRef.current;
-    queuedFlushRef.current = "";
     if (toAdd.length) {
       setItems((a) => [...a.slice(-120), ...toAdd.slice(-120)].slice(-120));
     }
-    if (extraDelta && activeAgentIdRef.current) {
-      const did = activeAgentIdRef.current;
-      setItems((a) =>
-        a.map((x) =>
-          x.id === did
-            ? ({
-                ...x,
-                text: (x as unknown as { text: string }).text + extraDelta,
-              } as Item)
-            : x,
-        ),
-      );
-    }
+    flushBufferedText();
+  };
+  const flushBufferedText = () => {
+    const delta = queuedFlushRef.current;
+    queuedFlushRef.current = "";
+    const id = activeAgentIdRef.current;
+    if (!delta || !id) return;
+    const append = (x: Item): Item =>
+      x.id === id && x.kind === "agent" ? { ...x, text: x.text + delta } : x;
+    queuedItemsRef.current = queuedItemsRef.current.map(append);
+    setItems((items) => items.map(append));
   };
   const push = (it: Item) => {
     if (scrollOffsetRef.current > 0) {
@@ -184,25 +191,7 @@ export function AppUI({
   }, [items.length, scrollOffset]);
 
   const flushPending = () => {
-    const delta = pendingDeltaRef.current;
-    if (!delta) return;
-    pendingDeltaRef.current = "";
-    if (scrollOffsetRef.current > 0) {
-      queuedFlushRef.current += delta;
-      return;
-    }
-    const did = activeAgentIdRef.current;
-    if (!did) return;
-    setItems((a) =>
-      a.map((x) =>
-        x.id === did
-          ? ({
-              ...x,
-              text: (x as unknown as { text: string }).text + delta,
-            } as Item)
-          : x,
-      ),
-    );
+    if (scrollOffsetRef.current === 0) flushBufferedText();
   };
   const scheduleFlush = () => {
     if (flushTimeoutRef.current) return;
@@ -219,32 +208,26 @@ export function AppUI({
   }, []);
 
   useEffect(() => {
-    (
-      app.agentLoop as unknown as { opts: Record<string, unknown> }
-    ).opts.getMode = () => modeRef.current;
-    (
-      app.agentLoop as unknown as { opts: Record<string, unknown> }
-    ).opts.requestPermission = async (
-      toolName: string,
-      toolCallId: string,
-      toolInput: unknown,
-      m: string,
-    ) => {
-      if (allowedAlwaysRef.current.has(toolName)) return "allow" as const;
-      return await new Promise<"allow" | "deny" | "always">((resolve) => {
-        setPendingPerm({
-          toolName,
-          toolCallId,
-          input: toolInput,
-          mode: m as Mode,
-          resolve,
+    app.agentLoop.setInteractionHandlers(
+      () => modeRef.current,
+      async (toolName, toolCallId, toolInput, m) => {
+        const grant = `${m}:${toolName}`;
+        if (allowedAlwaysRef.current.has(grant)) return "allow";
+        return await new Promise<"allow" | "deny" | "always">((resolve) => {
+          setPendingPerm({
+            toolName,
+            toolCallId,
+            input: toolInput,
+            mode: m as Mode,
+            resolve,
+          });
+        }).then((v) => {
+          if (v === "always") allowedAlwaysRef.current.add(grant);
+          setPendingPerm(null);
+          return v === "always" ? "allow" : v;
         });
-      }).then((v) => {
-        if (v === "always") allowedAlwaysRef.current.add(toolName);
-        setPendingPerm(null);
-        return v === "always" ? "allow" : v;
-      });
-    };
+      },
+    );
   }, [app.agentLoop]);
 
   useInput((inputStr, key) => {
@@ -267,11 +250,7 @@ export function AppUI({
         return;
       }
       if (key.tab) {
-        setMode((m) => {
-          const nm = m === "plan" ? "agent" : "plan";
-          flashModeToast(nm, " + allow");
-          return nm;
-        });
+        changeMode(modeRef.current === "plan" ? "agent" : "plan", " + allow");
         pendingPerm.resolve("allow");
         return;
       }
@@ -300,11 +279,7 @@ export function AppUI({
       }
     }
     if (key.tab) {
-      setMode((m) => {
-        const nm = m === "plan" ? "agent" : "plan";
-        flashModeToast(nm);
-        return nm;
-      });
+      changeMode(modeRef.current === "plan" ? "agent" : "plan");
       return;
     }
     if (key.upArrow) {
@@ -374,25 +349,7 @@ export function AppUI({
     scrollOffsetRef.current = 0;
     queuedItemsRef.current = [];
     queuedFlushRef.current = "";
-    const mapped: Item[] = entries.slice(-60).map((e) => {
-      if (e.kind === "user")
-        return { id: uid(), kind: "user", text: e.text } as Item;
-      if (e.kind === "agent")
-        return {
-          id: uid(),
-          kind: "agent",
-          text: e.text,
-          streaming: false,
-        } as Item;
-      return {
-        id: uid(),
-        kind: "tool",
-        name: e.name,
-        status: "done",
-        detail: e.detail,
-      } as Item;
-    });
-    setItems(mapped);
+    setItems(historyItems(entries));
   };
 
   const clearView = () => {
@@ -428,10 +385,7 @@ export function AppUI({
         renderHistory,
         clear: clearView,
         getMode: () => modeRef.current,
-        setMode: (m) => {
-          setMode(m);
-          flashModeToast(m);
-        },
+        setMode: changeMode,
         exit: () => {
           app.shutdown().finally(() => exit());
         },
@@ -453,8 +407,9 @@ export function AppUI({
     setInput("");
     push({ id: uid(), kind: "user", text: value });
     setBusy(true);
+    let activeToolId: string | undefined;
     let activeAgentId: string | null = null;
-    pendingDeltaRef.current = "";
+    queuedFlushRef.current = "";
     if (flushTimeoutRef.current) {
       clearTimeout(flushTimeoutRef.current);
       flushTimeoutRef.current = null;
@@ -476,7 +431,7 @@ export function AppUI({
       } else {
         await app.preloadSession(sid);
       }
-      for await (const ev of app.agentLoop.run(sid, value, { mode })) {
+      for await (const ev of app.agentLoop.run(sid, value)) {
         switch (ev.type) {
           case "model.started": {
             const id = uid();
@@ -488,7 +443,7 @@ export function AppUI({
           }
           case "model.text.delta": {
             if (activeAgentId) {
-              pendingDeltaRef.current += ev.delta;
+              queuedFlushRef.current += ev.delta;
               scheduleFlush();
             }
             break;
@@ -498,21 +453,10 @@ export function AppUI({
               clearTimeout(flushTimeoutRef.current);
               flushTimeoutRef.current = null;
             }
-            flushPending();
             if (activeAgentId) {
-              if (scrollOffsetRef.current > 0) {
-                // While scrolled up the streamed deltas are queued and applied
-                // on scroll-back — writing the full text here as well would
-                // duplicate it. Only flip the spinner off.
-                update(activeAgentId, { streaming: false } as Partial<Item>);
-              } else if (ev.content) {
-                update(activeAgentId, {
-                  text: ev.content,
-                  streaming: false,
-                } as Partial<Item>);
-              } else {
-                update(activeAgentId, { streaming: false } as Partial<Item>);
-              }
+              // The final content includes any deltas buffered during scrollback.
+              queuedFlushRef.current = "";
+              update(activeAgentId, { text: ev.content, streaming: false });
               setStreamingId(null);
             } else if (ev.content) {
               push({
@@ -527,8 +471,9 @@ export function AppUI({
             break;
           }
           case "tool.started":
+            activeToolId = uid();
             push({
-              id: ev.toolCallId,
+              id: activeToolId,
               kind: "tool",
               name: ev.toolName,
               status: "running",
@@ -536,16 +481,20 @@ export function AppUI({
             });
             break;
           case "tool.completed":
-            update(ev.toolCallId, {
-              status: "done",
-              detail: String(ev.result).slice(0, 600),
-            });
+            if (activeToolId)
+              update(activeToolId, {
+                status: "done",
+                detail: String(ev.result).slice(0, 600),
+              });
+            activeToolId = undefined;
             break;
           case "tool.failed":
-            update(ev.toolCallId, {
-              status: "error",
-              detail: ev.error.slice(0, 600),
-            });
+            if (activeToolId)
+              update(activeToolId, {
+                status: "error",
+                detail: ev.error.slice(0, 600),
+              });
+            activeToolId = undefined;
             break;
           case "permission.requested":
             push({
@@ -566,10 +515,11 @@ export function AppUI({
               clearTimeout(flushTimeoutRef.current);
               flushTimeoutRef.current = null;
             }
-            flushPending();
             push({ id: uid(), kind: "system", text: `✗ ${ev.error}` });
-            if (activeAgentId)
-              update(activeAgentId, { streaming: false } as Partial<Item>);
+            if (activeAgentId) {
+              flushBufferedText();
+              update(activeAgentId, { streaming: false });
+            }
             setStreamingId(null);
             activeAgentIdRef.current = null;
             break;
@@ -588,7 +538,7 @@ export function AppUI({
         clearTimeout(flushTimeoutRef.current);
         flushTimeoutRef.current = null;
       }
-      flushPending();
+      flushBufferedText();
       setBusy(false);
       setStreamingId(null);
       activeAgentIdRef.current = null;

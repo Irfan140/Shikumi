@@ -13,8 +13,8 @@ export class SessionManager {
   get(id: string) {
     return this.sessions.getById(id);
   }
-  list(limit?: number) {
-    return this.sessions.list(limit);
+  list(limit?: number, prefix?: string) {
+    return this.sessions.list(limit, prefix);
   }
   rename(id: string, title: string): Promise<void> {
     return this.sessions.update(id, { title });

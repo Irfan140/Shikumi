@@ -31,9 +31,9 @@ export const ConfigSchema = z.object({
     .default({ provider: "openai", name: DEFAULT_OPENAI_MODEL }),
   workspace: z
     .object({
-      root: z.string().default(process.cwd()),
+      root: z.string().default("."),
     })
-    .default({ root: process.cwd() }),
+    .default({ root: "." }),
   mcpServers: z.record(z.string(), McpServerConfigSchema).default({}),
   ui: z.object({ theme: z.string().optional() }).default({}),
   logging: z

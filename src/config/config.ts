@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { ConfigurationError } from "../errors/errors.ts";
 import {
   type AppConfig,
@@ -8,6 +8,18 @@ import {
   DEFAULT_OPENAI_MODEL,
   type ModelProviderName,
 } from "./schema.ts";
+
+export function readConfigFile(path: string): Record<string, unknown> {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, "utf-8"));
+  } catch {
+    throw new ConfigurationError(`Failed to parse config at ${path}`);
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    throw new ConfigurationError(`Expected a config object at ${path}`);
+  return raw as Record<string, unknown>;
+}
 
 export function loadConfig(workspaceRoot: string = process.cwd()): AppConfig {
   const candidates = [
@@ -18,17 +30,8 @@ export function loadConfig(workspaceRoot: string = process.cwd()): AppConfig {
     join(workspaceRoot, "harness.config.json"),
     join(workspaceRoot, ".harnessrc.json"),
   ];
-  let raw: unknown = {};
-  for (const p of candidates) {
-    if (existsSync(p)) {
-      try {
-        raw = JSON.parse(readFileSync(p, "utf-8"));
-        break;
-      } catch (e) {
-        throw new ConfigurationError(`Failed to parse config at ${p}`, e);
-      }
-    }
-  }
+  const path = candidates.find((candidate) => existsSync(candidate));
+  const raw = path ? readConfigFile(path) : {};
   const fileModel = (raw as { model?: Record<string, unknown> }).model ?? {};
   const fileProvider =
     fileModel.provider === "openai" ||
@@ -80,62 +83,28 @@ export function loadConfig(workspaceRoot: string = process.cwd()): AppConfig {
         ? openaiKey
         : undefined;
   const envBaseUrl =
-    (provider === "groq"
+    provider === "groq"
       ? process.env.GROQ_BASE_URL
-      : process.env.OPENAI_BASE_URL) || undefined;
-
-  const envOverrides: Record<string, unknown> = {
+      : provider === "openai"
+        ? process.env.OPENAI_BASE_URL
+        : undefined;
+  const switching = fileProvider && provider !== fileProvider;
+  const merged = {
+    ...raw,
+    logging: process.env.LOG_LEVEL
+      ? { level: process.env.LOG_LEVEL }
+      : raw.logging,
     model: {
       provider,
       name: modelName,
-      ...(envApiKey ? { apiKey: envApiKey } : {}),
-      ...(envBaseUrl ? { baseUrl: envBaseUrl } : {}),
+      apiKey: envApiKey || (switching ? undefined : fileModel.apiKey),
+      baseUrl: envBaseUrl || (switching ? undefined : fileModel.baseUrl),
     },
   };
-  if (process.env.LOG_LEVEL) {
-    envOverrides.logging = { level: process.env.LOG_LEVEL };
-  }
-  const merged = deepMerge(
-    raw as Record<string, unknown>,
-    envOverrides as Record<string, unknown>,
-  );
   const parsed = ConfigSchema.safeParse(merged);
   if (!parsed.success)
     throw new ConfigurationError(parsed.error.message, parsed.error);
   const cfg = parsed.data;
-  // Env-derived values are already merged above; this keeps backwards compat
-  // with files that stored a key directly plus env fallbacks.
-  if (!cfg.model.apiKey) {
-    const fallback =
-      cfg.model.provider === "groq"
-        ? process.env.GROQ_API_KEY
-        : cfg.model.provider === "openai"
-          ? process.env.OPENAI_API_KEY
-          : undefined;
-    if (fallback) cfg.model.apiKey = fallback;
-  }
-  if (!cfg.workspace.root) cfg.workspace.root = workspaceRoot;
+  cfg.workspace.root = resolve(workspaceRoot, cfg.workspace.root);
   return cfg;
-}
-
-function deepMerge(
-  a: Record<string, unknown>,
-  b: Record<string, unknown>,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = { ...a };
-  for (const [k, v] of Object.entries(b)) {
-    if (
-      v &&
-      typeof v === "object" &&
-      !Array.isArray(v) &&
-      typeof out[k] === "object" &&
-      out[k] !== null
-    ) {
-      out[k] = deepMerge(
-        out[k] as Record<string, unknown>,
-        v as Record<string, unknown>,
-      );
-    } else out[k] = v;
-  }
-  return out;
 }

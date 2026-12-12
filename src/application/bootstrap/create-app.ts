@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import {
   ContextManager,
   defaultSystemPrompt,
@@ -22,15 +23,16 @@ import { registerBuiltInTools } from "../../tools/index.ts";
 export type App = Awaited<ReturnType<typeof createApp>>;
 
 export async function createApp(overrides?: { workspaceRoot?: string }) {
-  const workspaceRoot = overrides?.workspaceRoot ?? process.cwd();
-  const config = loadConfig(workspaceRoot);
+  const projectRoot = resolve(overrides?.workspaceRoot ?? process.cwd());
+  const config = loadConfig(projectRoot);
+  const workspaceRoot = config.workspace.root;
   const logger = createLogger(config.logging.level);
 
   let sessionRepo: SqliteSessionRepository | InMemorySessionRepository;
   let messageRepo: SqliteMessageRepository | null = null;
   let db: ReturnType<typeof openDatabase> | null = null;
   try {
-    db = openDatabase(config.persistence.sqlitePath);
+    db = openDatabase(resolve(projectRoot, config.persistence.sqlitePath));
     sessionRepo = new SqliteSessionRepository(db);
     messageRepo = new SqliteMessageRepository(db);
   } catch {
@@ -87,6 +89,7 @@ export async function createApp(overrides?: { workspaceRoot?: string }) {
 
   return {
     config,
+    initialModel: config.model,
     logger,
     db,
     sessionRepo,

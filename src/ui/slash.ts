@@ -90,11 +90,9 @@ export async function runSlashCommand(
 /** Flatten stored messages into renderable history items (for /resume). */
 export function toHistoryItems(messages: ModelMessage[]): HistoryItem[] {
   const nameById = new Map<string, string>();
-  for (const m of messages) {
-    for (const tc of m.toolCalls ?? []) nameById.set(tc.id, tc.name);
-  }
   const out: HistoryItem[] = [];
   for (const m of messages) {
+    for (const tc of m.toolCalls ?? []) nameById.set(tc.id, tc.name);
     if (m.role === "user") {
       out.push({ kind: "user", text: m.content });
     } else if (m.role === "assistant") {
@@ -239,18 +237,18 @@ const resumeCommand: SlashCommand = {
       ctx.say("Usage: /resume <id> — see /sessions", "system");
       return;
     }
-    const list = await ctx.app.sessionManager.list(50);
+    const list = await ctx.app.sessionManager.list(50, args);
     const exact = list.find((s) => s.id === args);
     if (exact) {
       await switchToSession(exact.id, ctx);
       return;
     }
-    const matches = list.filter((s) => s.id.startsWith(args));
-    if (matches.length === 1) {
-      await switchToSession(matches[0].id, ctx);
-    } else if (matches.length > 1) {
+
+    if (list.length === 1) {
+      await switchToSession(list[0].id, ctx);
+    } else if (list.length > 1) {
       ctx.say(
-        `Ambiguous id — matches:\n${matches.map((s) => `  ${shortId(s.id)} ${s.title ?? "(untitled)"}`).join("\n")}`,
+        `Ambiguous id — matches:\n${list.map((s) => `  ${shortId(s.id)} ${s.title ?? "(untitled)"}`).join("\n")}`,
         "system",
       );
     } else {
@@ -281,13 +279,6 @@ const renameCommand: SlashCommand = {
   },
 };
 
-function keyForProvider(provider: string, app: App): string | undefined {
-  if (provider === app.config.model.provider) return app.config.model.apiKey;
-  if (provider === "groq") return process.env.GROQ_API_KEY;
-  if (provider === "openai") return process.env.OPENAI_API_KEY;
-  return undefined;
-}
-
 const modelCommand: SlashCommand = {
   name: "model",
   description: "Show or switch model (openai/groq)",
@@ -313,19 +304,23 @@ const modelCommand: SlashCommand = {
     }
     if (provider === "mock") {
       const mockName = nameParts.join(" ") || m.name;
-      app.config.model = { ...m, provider: "mock", name: mockName };
-      app.agentLoop.setModelProvider(
-        createModelProvider({ provider: "mock", model: mockName }),
-        mockName,
-      );
+      app.config.model = { provider: "mock", name: mockName };
+      app.modelProvider = createModelProvider({ provider, model: mockName });
+      app.agentLoop.setModelProvider(app.modelProvider, mockName);
       ctx.say(`Model → mock/${mockName} (demo responses)`, "system");
       return;
     }
-    const p = provider as "openai" | "groq";
+    const saved =
+      provider === app.initialModel.provider ? app.initialModel : undefined;
+    const groq = provider === "groq";
     const name =
       nameParts.join(" ") ||
-      (p === "groq" ? DEFAULT_GROQ_MODEL : DEFAULT_OPENAI_MODEL);
-    const apiKey = keyForProvider(provider, app);
+      saved?.name ||
+      (groq ? process.env.GROQ_MODEL : process.env.OPENAI_MODEL) ||
+      (groq ? DEFAULT_GROQ_MODEL : DEFAULT_OPENAI_MODEL);
+    const apiKey =
+      saved?.apiKey ||
+      (groq ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY);
     if (!apiKey) {
       const envVar = provider === "groq" ? "GROQ_API_KEY" : "OPENAI_API_KEY";
       ctx.say(
@@ -335,17 +330,17 @@ const modelCommand: SlashCommand = {
       return;
     }
     const baseUrl =
-      p === m.provider
-        ? m.baseUrl
-        : p === "groq"
-          ? process.env.GROQ_BASE_URL
-          : process.env.OPENAI_BASE_URL;
-    app.config.model = { provider: p, name, apiKey, baseUrl };
-    app.agentLoop.setModelProvider(
-      createModelProvider({ provider: p, apiKey, baseUrl, model: name }),
-      name,
-    );
-    ctx.say(`Model → ${p}/${name}`, "system");
+      saved?.baseUrl ||
+      (groq ? process.env.GROQ_BASE_URL : process.env.OPENAI_BASE_URL);
+    app.config.model = { provider, name, apiKey, baseUrl };
+    app.modelProvider = createModelProvider({
+      provider,
+      apiKey,
+      baseUrl,
+      model: name,
+    });
+    app.agentLoop.setModelProvider(app.modelProvider, name);
+    ctx.say(`Model → ${provider}/${name}`, "system");
   },
 };
 

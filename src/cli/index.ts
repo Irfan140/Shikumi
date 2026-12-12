@@ -4,6 +4,7 @@ import React from "react";
 import { createApp } from "../application/bootstrap/create-app.ts";
 import { redactConfigSecrets } from "../config/redact.ts";
 import { AppUI } from "../ui/app.tsx";
+import { toHistoryItems } from "../ui/slash.ts";
 import { listSessions, runPrompt } from "./cli.ts";
 
 const args = process.argv.slice(2);
@@ -26,23 +27,26 @@ async function main() {
       console.error('Usage: shikumi resume <session-id> "<prompt>"');
       process.exit(1);
     }
-    {
-      const app = await createApp();
-      const existing = await app.sessionManager.get(sid);
-      await app.shutdown();
-      if (!existing) {
-        console.error(`Session not found: ${sid}`);
-        console.error("List sessions with: shikumi sessions");
-        process.exit(1);
-      }
-    }
     if (prompt) await runPrompt(prompt, sid);
     else {
       const app = await createApp();
+      if (!(await app.sessionManager.get(sid))) {
+        await app.shutdown();
+        console.error(`Session not found: ${sid}`);
+        console.error("List sessions with: shikumi sessions");
+        process.exitCode = 1;
+        return;
+      }
       await app.preloadSession(sid);
       await app.mcpManager.connectAll().catch(() => {});
       const inst = render(
-        React.createElement(AppUI, { app, initialSessionId: sid }),
+        React.createElement(AppUI, {
+          app,
+          initialSessionId: sid,
+          initialHistory: toHistoryItems(
+            await app.messageStore.getBySession(sid),
+          ),
+        }),
       );
       setupShutdown(app, inst);
       await inst.waitUntilExit();

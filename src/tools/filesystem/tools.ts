@@ -59,7 +59,7 @@ function writeFileTool() {
         writeFileSync(safeAbs, content, "utf-8");
         return {
           success: true,
-          content: `Wrote ${content.length} bytes to ${path}`,
+          content: `Wrote ${Buffer.byteLength(content)} bytes to ${path}`,
         };
       } catch (e) {
         throw new FilesystemError((e as Error).message, e);
@@ -107,9 +107,15 @@ function searchFilesTool() {
     execute: async ({ pattern, path }, ctx) => {
       const workspaceRoot = resolveSafePath(ctx.workspaceRoot, ".");
       const abs = resolveSafePath(ctx.workspaceRoot, path);
+      if (!existsSync(abs) || !statSync(abs).isDirectory())
+        return {
+          success: false,
+          content: `Directory not found: ${path}`,
+          isError: true,
+        };
       const results: string[] = [];
       const walk = (dir: string, depth = 0) => {
-        if (depth > 6 || results.length > 50) return;
+        if (depth > 6 || results.length >= 50) return;
         let safeDir: string;
         try {
           safeDir = resolveSafePath(
@@ -153,7 +159,7 @@ function searchFilesTool() {
               if (c.includes(pattern)) results.push(display);
             } catch {}
           }
-          if (results.length > 50) break;
+          if (results.length >= 50) break;
         }
       };
       walk(abs);

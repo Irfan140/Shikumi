@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { ModelError } from "../../../errors/errors.ts";
 import { isTracingEnabled } from "../../../infrastructure/tracing/index.ts";
@@ -111,8 +112,7 @@ export class OpenAIProvider implements ModelProvider {
         stream: true,
       });
       let content = "";
-      const toolCalls: Map<string, { name: string; args: string }> = new Map();
-      const toolOrder: string[] = [];
+      const toolCalls = new Map<number, ModelResponse["toolCalls"][number]>();
       for await (const chunk of stream) {
         const delta = chunk.choices[0]?.delta;
         if (!delta) continue;
@@ -122,32 +122,27 @@ export class OpenAIProvider implements ModelProvider {
         }
         if (delta.tool_calls) {
           for (const tc of delta.tool_calls) {
-            const idx = tc.index;
-            const key = String(idx);
-            if (!toolCalls.has(key)) {
-              toolCalls.set(key, { name: "", args: "" });
-              toolOrder.push(key);
+            let cur = toolCalls.get(tc.index);
+            if (!cur) {
+              cur = {
+                id: tc.id || `call_${randomUUID()}`,
+                name: "",
+                arguments: "",
+              };
+              toolCalls.set(tc.index, cur);
             }
-            const cur = toolCalls.get(key);
-            if (!cur) continue;
             if (tc.function?.name) cur.name += tc.function.name;
-            if (tc.function?.arguments) cur.args += tc.function.arguments;
+            if (tc.function?.arguments) cur.arguments += tc.function.arguments;
             yield {
               type: "tool_call.delta",
-              toolCallId: key,
+              toolCallId: cur.id,
               nameDelta: tc.function?.name,
               argsDelta: tc.function?.arguments,
             };
           }
         }
       }
-      const calls = toolOrder
-        .map((k, i) => {
-          const v = toolCalls.get(k);
-          if (!v?.name) return null;
-          return { id: `call_${i}_${k}`, name: v.name, arguments: v.args };
-        })
-        .filter(Boolean) as ModelResponse["toolCalls"];
+      const calls = [...toolCalls.values()].filter((call) => call.name);
       yield {
         type: "done",
         response: {
