@@ -3,6 +3,7 @@ import { createModelProvider } from "../agent/models/providers/openai-provider.t
 import type { App } from "../application/bootstrap/create-app.ts";
 import { redactConfigSecrets } from "../config/redact.ts";
 import { DEFAULT_GROQ_MODEL, DEFAULT_OPENAI_MODEL } from "../config/schema.ts";
+import { tracingStatus } from "../infrastructure/tracing/index.ts";
 
 export type SlashSayKind = "system" | "agent" | "user";
 
@@ -159,6 +160,7 @@ const statusCommand: SlashCommand = {
         `session: ${ctx.sessionId ? `${shortId(ctx.sessionId)} — ${msgCounts}` : "(new)"}`,
         `model: ${m.provider}/${m.name}${m.apiKey ? "" : " (no key — Mock)"}`,
         `mode: ${ctx.getMode() === "plan" ? "PLAN (read-only)" : "AGENT (full)"}`,
+        `tracing: ${tracingStatus()}`,
         `tool calls this session: ${toolCalls}`,
         `mcp: ${mcpConfigured.length} configured (${mcpConfigured.join(", ") || "none"}) · ${connected} connected`,
       ].join("\n"),

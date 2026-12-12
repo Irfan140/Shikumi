@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import OpenAI from "openai";
 import { DEFAULT_GROQ_MODEL, GROQ_BASE_URL } from "../../../config/schema.ts";
 import { ModelError } from "../../../errors/errors.ts";
-import { isTracingEnabled } from "../../../infrastructure/tracing/index.ts";
+import {
+  tracingAvailable,
+  wrapOpenAIClient,
+} from "../../../infrastructure/tracing/index.ts";
 import type { ModelProvider } from "../model-provider.ts";
 import type {
   ModelRequest,
@@ -24,7 +27,7 @@ function missingKeyHint(provider?: string): string {
 export class OpenAIProvider implements ModelProvider {
   readonly name: string = "openai";
   private client: OpenAI | null = null;
-  private wrapPromise: Promise<void> | null = null;
+  private tracedClient?: Promise<OpenAI>;
   constructor(
     private opts: {
       apiKey?: string;
@@ -33,30 +36,47 @@ export class OpenAIProvider implements ModelProvider {
       providerHint?: string;
     },
   ) {
-    if (opts.apiKey) {
-      const raw = new OpenAI({ apiKey: opts.apiKey, baseURL: opts.baseUrl });
-      this.client = raw;
-      if (isTracingEnabled()) {
-        this.wrapPromise = import("langsmith/wrappers/openai")
-          .then((m) => {
-            const wrap = (m as unknown as { wrapOpenAI: (c: OpenAI) => OpenAI })
-              .wrapOpenAI;
-            if (typeof wrap === "function") this.client = wrap(raw);
-          })
-          .catch(() => {});
-      }
-    }
+    if (opts.apiKey) this.client = this.createClient();
   }
 
-  private async ensureWrapped() {
-    if (this.wrapPromise) await this.wrapPromise;
+  private createClient() {
+    return new OpenAI({ apiKey: this.opts.apiKey, baseURL: this.opts.baseUrl });
+  }
+
+  private async requestClient() {
+    if (!this.client || !(await tracingAvailable())) return this.client;
+    // The wrapper can mutate nested SDK resources. Keep the plain client intact.
+    this.tracedClient ??= wrapOpenAIClient(this.createClient());
+    return this.tracedClient;
+  }
+
+  private modelError(error: unknown): ModelError {
+    if (!(error instanceof OpenAI.APIConnectionError))
+      return new ModelError((error as Error).message, error);
+
+    const provider = this.name === "groq" ? "Groq" : "OpenAI";
+    const cause = error.cause as NodeJS.ErrnoException | undefined;
+    const code =
+      cause?.code ?? (cause?.cause as NodeJS.ErrnoException | undefined)?.code;
+    const dns = [
+      "ENOTFOUND",
+      "EAI_AGAIN",
+      "DNS_ENOTFOUND",
+      "DNS_ECONNREFUSED",
+    ].includes(code ?? "");
+    const message = dns
+      ? `Could not resolve the ${provider} API hostname. Check DNS and the configured base URL.`
+      : error instanceof OpenAI.APIConnectionTimeoutError
+        ? `${provider} request timed out. Try again when the connection is stable.`
+        : `Could not connect to ${provider}. Check your network, proxy and API base URL.`;
+    return new ModelError(message, error);
   }
 
   async generate(request: ModelRequest): Promise<ModelResponse> {
-    await this.ensureWrapped();
-    if (!this.client) return mockGenerate(request, this.opts.providerHint);
+    const client = await this.requestClient();
+    if (!client) return mockGenerate(request, this.opts.providerHint);
     try {
-      const res = await this.client.chat.completions.create({
+      const res = await client.chat.completions.create({
         model: request.model || this.opts.model,
         messages: toOpenAIMessages(request),
         tools: request.tools.length
@@ -83,13 +103,13 @@ export class OpenAIProvider implements ModelProvider {
           : undefined,
       };
     } catch (e) {
-      throw new ModelError((e as Error).message, e);
+      throw this.modelError(e);
     }
   }
 
   async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
-    await this.ensureWrapped();
-    if (!this.client) {
+    const client = await this.requestClient();
+    if (!client) {
       const r = await mockGenerate(request, this.opts.providerHint);
       if (r.content) yield { type: "text.delta", delta: r.content };
       for (const tc of r.toolCalls) {
@@ -104,7 +124,7 @@ export class OpenAIProvider implements ModelProvider {
       return;
     }
     try {
-      const stream = await this.client.chat.completions.create({
+      const stream = await client.chat.completions.create({
         model: request.model || this.opts.model,
         messages: toOpenAIMessages(request),
         tools: request.tools.length
@@ -153,7 +173,7 @@ export class OpenAIProvider implements ModelProvider {
         },
       };
     } catch (e) {
-      throw new ModelError((e as Error).message, e);
+      throw this.modelError(e);
     }
   }
 }

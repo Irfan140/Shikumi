@@ -1,4 +1,4 @@
-import { isTracingEnabled } from "../../infrastructure/tracing/index.ts";
+import { tracingAvailable } from "../../infrastructure/tracing/index.ts";
 import type { MessageRepository } from "../../sessions/repository.ts";
 import type { ContextManager } from "../context/context-manager.ts";
 import type { ModelProvider } from "../models/model-provider.ts";
@@ -56,7 +56,7 @@ export class AgentLoop {
     userInput: string,
     runOpts?: { mode?: string },
   ): AsyncIterable<AgentEvent> {
-    if (isTracingEnabled()) {
+    if (await tracingAvailable()) {
       let traced:
         | ((
             sessionId: string,
