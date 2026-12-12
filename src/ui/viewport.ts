@@ -7,7 +7,12 @@ export function estimateRows(it: Item, termWidth: number): number {
   const w = Math.max(20, termWidth - 10);
   const textRows = (s: string) => {
     if (!s) return 0;
-    return Math.max(1, Math.ceil(s.length / w));
+    return s
+      .split("\n")
+      .reduce(
+        (rows, line) => rows + Math.max(1, Math.ceil(line.length / w)),
+        0,
+      );
   };
   switch (it.kind) {
     case "system":

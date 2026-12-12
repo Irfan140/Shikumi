@@ -13,6 +13,8 @@ Shikumi is an extensible AI agent harness that provides models with the tools, c
 - **BYOK** — `shikumi setup` / `.shikumi/config.json` / env, never baked into builds. OpenAI **and** Groq supported (`provider: "openai" | "groq"`, `OPENAI_API_KEY` / `GROQ_API_KEY`)
 - **Observability** — LangSmith tracing for LLM and tool calls
 
+In the TUI, open `/settings` for common actions or `/model` to switch models. Type to filter, use the arrow keys to select, then press Enter. Esc cancels. You can also enter a model ID directly with `/model groq openai/gpt-oss-120b`. Selections last until exit.
+
 ## Architecture
 
 ```
@@ -48,7 +50,7 @@ bun run dev
 | Provider | Key env | Default model | Default base URL |
 |----------|---------|---------------|------------------|
 | `openai` | `OPENAI_API_KEY` | `gpt-4o-mini` | `https://api.openai.com/v1` |
-| `groq` | `GROQ_API_KEY` | `llama-3.3-70b-versatile` | `https://api.groq.com/openai/v1` |
+| `groq` | `GROQ_API_KEY` | `openai/gpt-oss-120b` | `https://api.groq.com/openai/v1` |
 
 Groq is OpenAI-compatible, so it works with the same chat-completions + tool-calling path. Pick it three ways:
 
@@ -57,9 +59,9 @@ shikumi setup                      # choose groq, paste a gsk_... key
 shikumi config set model.provider groq
 shikumi config set model.apiKey gsk-...
 # or via env:
-SHIKUMI_PROVIDER=groq GROQ_API_KEY=gsk_... GROQ_MODEL=llama-3.3-70b-versatile shikumi
+SHIKUMI_PROVIDER=groq GROQ_API_KEY=gsk_... GROQ_MODEL=openai/gpt-oss-120b shikumi
 # or .shikumi/config.json:
-# { "model": { "provider": "groq", "name": "llama-3.3-70b-versatile", "apiKey": "gsk-..." } }
+# { "model": { "provider": "groq", "name": "openai/gpt-oss-120b", "apiKey": "gsk-..." } }
 ```
 
 ## Quick Start

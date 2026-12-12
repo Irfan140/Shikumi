@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import OpenAI from "openai";
+import { DEFAULT_GROQ_MODEL, GROQ_BASE_URL } from "../../../config/schema.ts";
 import { ModelError } from "../../../errors/errors.ts";
 import { isTracingEnabled } from "../../../infrastructure/tracing/index.ts";
 import type { ModelProvider } from "../model-provider.ts";
@@ -9,8 +10,8 @@ import type {
   ModelStreamEvent,
 } from "../model-types.ts";
 
-export const GROQ_DEFAULT_BASE_URL = "https://api.groq.com/openai/v1";
-export const GROQ_DEFAULT_MODEL = "llama-3.3-70b-versatile";
+export const GROQ_DEFAULT_BASE_URL = GROQ_BASE_URL;
+export const GROQ_DEFAULT_MODEL = DEFAULT_GROQ_MODEL;
 
 function missingKeyHint(provider?: string): string {
   if (provider === "groq")

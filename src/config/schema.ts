@@ -16,7 +16,7 @@ export const McpServerConfigSchema = z.discriminatedUnion("transport", [
 
 export const GROQ_BASE_URL = "https://api.groq.com/openai/v1";
 export const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
-export const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
+export const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 
 export type ModelProviderName = "openai" | "groq" | "mock";
 

@@ -24,4 +24,4 @@ If `LANGSMITH_TRACING=true`, `OpenAIProvider` / `GroqProvider` are wrapped via `
 
 ## Model Providers
 
-`createModelProvider()` picks the client from `model.provider`: `openai` → `OpenAIProvider`, `groq` → `GroqProvider` (OpenAI-compatible, defaults to `https://api.groq.com/openai/v1` + `llama-3.3-70b-versatile`), anything without a key → `MockProvider`.
+`createModelProvider()` picks the client from `model.provider`: `openai` → `OpenAIProvider`, `groq` → `GroqProvider` (OpenAI-compatible, defaults to `https://api.groq.com/openai/v1` + `openai/gpt-oss-120b`), anything without a key → `MockProvider`.

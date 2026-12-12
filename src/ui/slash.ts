@@ -22,6 +22,7 @@ export type SlashContext = {
   clear: () => void;
   getMode: () => SlashMode;
   setMode: (m: SlashMode) => void;
+  openMenu?: (menu: "settings" | "model") => void;
   exit: () => void;
 };
 
@@ -279,16 +280,45 @@ const renameCommand: SlashCommand = {
   },
 };
 
+const settingsCommand: SlashCommand = {
+  name: "settings",
+  description: "Model, mode, sessions and connections",
+  usage: "",
+  run: async (_, ctx) => {
+    if (ctx.openMenu) ctx.openMenu("settings");
+    else await statusCommand.run("", ctx);
+  },
+};
+
+export function providerSettings(app: App, provider: "openai" | "groq") {
+  const saved =
+    provider === app.initialModel.provider ? app.initialModel : undefined;
+  const groq = provider === "groq";
+  return {
+    name:
+      saved?.name ||
+      (groq ? process.env.GROQ_MODEL : process.env.OPENAI_MODEL) ||
+      (groq ? DEFAULT_GROQ_MODEL : DEFAULT_OPENAI_MODEL),
+    apiKey:
+      saved?.apiKey ||
+      (groq ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY),
+    baseUrl:
+      saved?.baseUrl ||
+      (groq ? process.env.GROQ_BASE_URL : process.env.OPENAI_BASE_URL),
+  };
+}
+
 const modelCommand: SlashCommand = {
   name: "model",
-  description: "Show or switch model (openai/groq)",
+  description: "Choose a model or type a provider and model ID",
   usage: "[provider] [name]",
   run: async (args, ctx) => {
     const { app } = ctx;
     const m = app.config.model;
     if (!args) {
+      if (ctx.openMenu) return ctx.openMenu("model");
       ctx.say(
-        `model: ${m.provider}/${m.name}${m.apiKey ? "" : " (no key — Mock)"}\nSwitch: /model groq · /model openai gpt-4o-mini · /model groq llama-3.1-8b-instant`,
+        `model: ${m.provider}/${m.name}${m.apiKey ? "" : " (no key — Mock)"}\nSwitch: /model groq · /model openai gpt-4o-mini · /model groq openai/gpt-oss-20b`,
         "system",
       );
       return;
@@ -303,24 +333,19 @@ const modelCommand: SlashCommand = {
       return;
     }
     if (provider === "mock") {
-      const mockName = nameParts.join(" ") || m.name;
+      const mockName = nameParts.join(" ") || "demo";
       app.config.model = { provider: "mock", name: mockName };
       app.modelProvider = createModelProvider({ provider, model: mockName });
       app.agentLoop.setModelProvider(app.modelProvider, mockName);
       ctx.say(`Model → mock/${mockName} (demo responses)`, "system");
       return;
     }
-    const saved =
-      provider === app.initialModel.provider ? app.initialModel : undefined;
-    const groq = provider === "groq";
-    const name =
-      nameParts.join(" ") ||
-      saved?.name ||
-      (groq ? process.env.GROQ_MODEL : process.env.OPENAI_MODEL) ||
-      (groq ? DEFAULT_GROQ_MODEL : DEFAULT_OPENAI_MODEL);
-    const apiKey =
-      saved?.apiKey ||
-      (groq ? process.env.GROQ_API_KEY : process.env.OPENAI_API_KEY);
+    const {
+      apiKey,
+      baseUrl,
+      name: defaultName,
+    } = providerSettings(app, provider);
+    const name = nameParts.join(" ") || defaultName;
     if (!apiKey) {
       const envVar = provider === "groq" ? "GROQ_API_KEY" : "OPENAI_API_KEY";
       ctx.say(
@@ -329,9 +354,6 @@ const modelCommand: SlashCommand = {
       );
       return;
     }
-    const baseUrl =
-      saved?.baseUrl ||
-      (groq ? process.env.GROQ_BASE_URL : process.env.OPENAI_BASE_URL);
     app.config.model = { provider, name, apiKey, baseUrl };
     app.modelProvider = createModelProvider({
       provider,
@@ -449,6 +471,7 @@ const quitCommand: SlashCommand = {
 export const SLASH_COMMANDS: SlashCommand[] = [
   helpCommand,
   statusCommand,
+  settingsCommand,
   newCommand,
   sessionsCommand,
   resumeCommand,

@@ -2,6 +2,11 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { readConfigFile } from "../config/config.ts";
+import {
+  DEFAULT_GROQ_MODEL,
+  DEFAULT_OPENAI_MODEL,
+  GROQ_BASE_URL,
+} from "../config/schema.ts";
 import { ConfigurationError } from "../errors/errors.ts";
 
 function prompt(q: string): Promise<string> {
@@ -21,14 +26,14 @@ const PROVIDER_DEFAULTS: Record<
   { model: string; baseUrl: string; keyLabel: string; keyPrefix: string }
 > = {
   openai: {
-    model: "gpt-4o-mini",
+    model: DEFAULT_OPENAI_MODEL,
     baseUrl: "https://api.openai.com/v1",
     keyLabel: "OPENAI_API_KEY",
     keyPrefix: "sk-",
   },
   groq: {
-    model: "llama-3.3-70b-versatile",
-    baseUrl: "https://api.groq.com/openai/v1",
+    model: DEFAULT_GROQ_MODEL,
+    baseUrl: GROQ_BASE_URL,
     keyLabel: "GROQ_API_KEY",
     keyPrefix: "gsk_",
   },

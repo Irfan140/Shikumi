@@ -2,11 +2,10 @@ import { Box, Text, useApp, useInput, useStdout } from "ink";
 import React, { useEffect, useRef, useState } from "react";
 import type { App } from "../application/bootstrap/create-app.ts";
 import type { Item } from "./items.ts";
+import { palette } from "./palette.ts";
 import {
   type HistoryItem,
   type SlashContext,
-  matchSlashCommands,
-  parseSlash,
   runSlashCommand,
 } from "./slash.ts";
 import { selectVisible } from "./viewport.ts";
@@ -81,7 +80,7 @@ export function AppUI({
       {
         id: "welcome",
         kind: "system",
-        text: "Welcome to Shikumi  •  Tab switch plan/agent  •  / commands  •  ↑/↓ scroll  •  Ctrl+C exit",
+        text: "Welcome to Shikumi  •  /settings for preferences  •  / for commands",
       },
     ];
     if (!hasKey)
@@ -132,15 +131,17 @@ export function AppUI({
   };
 
   // Slash-command palette derivation.
-  const slashParsed = parseSlash(input);
-  const slashOpen = slashParsed !== null && !busy && !pendingPerm;
-  const slashMatches = slashParsed ? matchSlashCommands(slashParsed.name) : [];
-  const slashSelected = slashMatches.length
-    ? slashMatches[
-        ((slashIndex % slashMatches.length) + slashMatches.length) %
-          slashMatches.length
-      ]
-    : undefined;
+  const slashOpen = input.startsWith("/") && !busy && !pendingPerm;
+  const slashMatches = slashOpen ? palette(input, app, mode) : [];
+  const slashSelected = slashMatches[slashIndex] ?? slashMatches[0];
+  const pageSize = Math.max(1, Math.min(8, height - 19));
+  const pageStart = Math.max(
+    0,
+    slashMatches.indexOf(slashSelected) - pageSize + 1,
+  );
+  const page = slashMatches.slice(pageStart, pageStart + pageSize);
+  const pickingModel = /^\/model\s/i.test(input);
+  const settings = /^\/settings\s/i.test(input);
 
   useEffect(() => {
     const id = setInterval(() => setCursorOn((v) => !v), 530);
@@ -270,11 +271,12 @@ export function AppUI({
         return;
       }
       if (key.tab) {
-        if (slashSelected) setInput(`/${slashSelected.name} `);
+        if (slashSelected) setInput(`${slashSelected.command} `);
         return;
       }
       if (key.return) {
-        if (input.trim()) handleSlash(input);
+        if (slashSelected) handleSlash(slashSelected.command);
+        else if (!settings && !pickingModel) handleSlash(input);
         return;
       }
     }
@@ -360,16 +362,14 @@ export function AppUI({
     setItems([]);
   };
 
-  async function handleSlash(value: string) {
-    const parsed = parseSlash(value);
-    let text = value;
-    // Bare "/" + Enter runs the highlighted palette entry.
-    if (parsed && !parsed.name && slashSelected) {
-      text = `/${slashSelected.name}`;
-    }
+  async function handleSlash(text: string) {
     setInput("");
     setSlashIndex(0);
-    push({ id: uid(), kind: "user", text });
+    if (scrollOffsetRef.current) {
+      scrollOffsetRef.current = 0;
+      setScrollOffset(0);
+      flushQueued();
+    }
     setBusy(true);
     try {
       const ctx: SlashContext = {
@@ -386,6 +386,7 @@ export function AppUI({
         clear: clearView,
         getMode: () => modeRef.current,
         setMode: changeMode,
+        openMenu: (menu) => setInput(`/${menu} `),
         exit: () => {
           app.shutdown().finally(() => exit());
         },
@@ -408,6 +409,7 @@ export function AppUI({
     push({ id: uid(), kind: "user", text: value });
     setBusy(true);
     let activeToolId: string | undefined;
+    let hasText = false;
     let activeAgentId: string | null = null;
     queuedFlushRef.current = "";
     if (flushTimeoutRef.current) {
@@ -435,6 +437,7 @@ export function AppUI({
         switch (ev.type) {
           case "model.started": {
             const id = uid();
+            hasText = false;
             activeAgentId = id;
             activeAgentIdRef.current = id;
             setStreamingId(id);
@@ -443,6 +446,7 @@ export function AppUI({
           }
           case "model.text.delta": {
             if (activeAgentId) {
+              if (ev.delta) hasText = true;
               queuedFlushRef.current += ev.delta;
               scheduleFlush();
             }
@@ -510,19 +514,31 @@ export function AppUI({
               text: `→ ${ev.toolName}: ${ev.decision}`,
             });
             break;
-          case "run.failed":
+          case "run.failed": {
             if (flushTimeoutRef.current) {
               clearTimeout(flushTimeoutRef.current);
               flushTimeoutRef.current = null;
             }
-            push({ id: uid(), kind: "system", text: `✗ ${ev.error}` });
-            if (activeAgentId) {
+            const hint = /404|model_not_found|model_decommissioned/i.test(
+              ev.error,
+            )
+              ? "  Use /model to choose another model."
+              : "";
+            push({ id: uid(), kind: "system", text: `✗ ${ev.error}${hint}` });
+            if (activeAgentId && !hasText) {
+              const failedId = activeAgentId;
+              queuedItemsRef.current = queuedItemsRef.current.filter(
+                (item) => item.id !== failedId,
+              );
+              setItems((items) => items.filter((item) => item.id !== failedId));
+            } else if (activeAgentId) {
               flushBufferedText();
               update(activeAgentId, { streaming: false });
             }
             setStreamingId(null);
             activeAgentIdRef.current = null;
             break;
+          }
           default:
             break;
         }
@@ -553,9 +569,10 @@ export function AppUI({
     if (modeToast) reserved += 2;
     if (scrollOffset > 0) reserved += 2;
     if (pendingPerm) reserved += 8;
-    if (slashOpen) reserved += Math.min(slashMatches.length, 8) + 3;
+    if (slashOpen) reserved += Math.max(1, page.length) + 4;
     if (busy && !streamingId) reserved += 1;
-    const budget = Math.max(6, height - reserved);
+    const budget = Math.max(1, height - reserved);
+    if (slashOpen && budget < 4) return [];
     return selectVisible(items, {
       termWidth,
       budget,
@@ -574,10 +591,14 @@ export function AppUI({
         <Text bold color="cyan">
           ⬢ Shikumi
         </Text>
-        <Text color="gray">
+        <Text color="white" wrap="truncate-end">
           {app.config.model.provider}/{app.config.model.name} ·{" "}
           {sessionId ? sessionId.slice(0, 8) : "new session"} ·{" "}
-          {busy ? "working" : "ready"}
+          {busy
+            ? "working"
+            : app.modelProvider.name === "mock"
+              ? "demo"
+              : "ready"}
         </Text>
       </Box>
 
@@ -598,11 +619,23 @@ export function AppUI({
           </Text>
         </Box>
       ) : null}
-      <Box flexDirection="column" marginTop={1}>
+      <Box
+        flexDirection="column"
+        marginTop={1}
+        overflow="hidden"
+        maxHeight={
+          slashOpen
+            ? Math.max(0, height - page.length - 17 - (modeToast ? 2 : 0))
+            : undefined
+        }
+      >
         {visible.map((it) => {
           if (it.kind === "system")
             return (
-              <Text key={it.id} color="gray" dimColor>
+              <Text
+                key={it.id}
+                color={it.text.startsWith("✗") ? "redBright" : "white"}
+              >
                 ─ {it.text}
               </Text>
             );
@@ -720,25 +753,53 @@ export function AppUI({
           paddingX={1}
           flexDirection="column"
         >
-          {slashMatches.length === 0 ? (
-            <Text color="red">Unknown command — try /help</Text>
+          <Text color="cyan" bold wrap="truncate-end">
+            {pickingModel ? "Choose model" : settings ? "Settings" : "Commands"}
+            {slashSelected
+              ? `   ${slashMatches.indexOf(slashSelected) + 1}/${slashMatches.length}`
+              : ""}
+            {pickingModel ? "   ·   applies until exit" : ""}
+          </Text>
+          {page.length === 0 ? (
+            <Text color="yellow" wrap="truncate-end">
+              {pickingModel
+                ? "Use /model <provider> <model ID>"
+                : "No matches · Esc to close"}
+            </Text>
           ) : (
-            slashMatches.slice(0, 8).map((c) => {
-              const selected = slashSelected === c;
+            page.map((choice) => {
+              const selected = slashSelected === choice;
               return (
                 <Text
-                  key={c.name}
-                  color={selected ? "cyan" : "gray"}
+                  key={choice.command}
+                  wrap="truncate-end"
+                  color={selected ? "cyanBright" : "white"}
                   bold={selected}
                 >
-                  {selected ? "▸ " : "  "}/{c.name}
-                  {c.usage ? ` ${c.usage}` : ""} — {c.description}
+                  {selected ? "▸ " : "  "}
+                  {choice.label}
+                  {choice.detail ? (
+                    <Text
+                      color={
+                        choice.detail === "current"
+                          ? "green"
+                          : choice.detail === "key required"
+                            ? "yellow"
+                            : selected
+                              ? "cyan"
+                              : "gray"
+                      }
+                    >
+                      {" "}
+                      · {choice.detail}
+                    </Text>
+                  ) : null}
                 </Text>
               );
             })
           )}
-          <Text color="gray" dimColor>
-            ↑/↓ select · Tab complete · Enter run · Esc dismiss
+          <Text color="white" wrap="truncate-end">
+            ↑/↓ select · Enter choose · Tab complete · Esc close
           </Text>
         </Box>
       ) : null}
@@ -766,7 +827,7 @@ export function AppUI({
         </Box>
         <Box gap={1}>
           <Text color="gray" dimColor>
-            ↵ send
+            {slashOpen ? "↵ choose" : "↵ send"}
           </Text>
           <Text color={mode === "plan" ? "yellow" : "green"} bold>
             {mode === "plan" ? "◐ PLAN" : "● AGENT"}
@@ -776,9 +837,9 @@ export function AppUI({
           </Text>
         </Box>
       </Box>
-      <Text color="gray" dimColor>
+      <Text color="gray" wrap="truncate-end">
         {" "}
-        Enter send • / commands • Ctrl+C exit • PgUp/PgDn scroll
+        /settings • /model • Tab mode • Ctrl+C exit • PgUp/PgDn scroll
         {pendingPerm ? " • y/n/a permission" : ""}
         {sessionId ? ` • resume ${sessionId.slice(0, 8)}` : ""}
       </Text>

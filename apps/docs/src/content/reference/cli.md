@@ -28,6 +28,8 @@ Type `/` to open the palette (`↑/↓` select, `Tab` complete, `Enter` run, `Es
 - `/sessions` — list previous sessions (`*` = current)
 - `/resume <id>` (alias `/switch`) — switch to a previous session, history restored
 - `/rename <title>` — title the current session
+- `/settings` opens a searchable menu for model, mode, sessions, status, MCP and configuration.
+- `/model` opens model choices. Type to filter, then use the arrow keys and Enter. Changes last until exit.
 - `/model [provider] [name]` — show or switch model (`openai`/`groq`/`mock`)
 - `/plan`, `/agent` — switch mode
 - `/tools` — list available tools

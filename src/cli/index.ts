@@ -113,14 +113,14 @@ Usage:
   shikumi                    Start interactive TUI (uses Mock if no key)
   shikumi setup              Interactive BYOK setup (openai/groq) — writes .shikumi/config.json
   shikumi config             Show config (keys redacted)
-  shikumi config set <key> <value>  Set config e.g. model.provider groq / model.apiKey gsk-... / model.name llama-3.3-70b-versatile
+  shikumi config set <key> <value>  Set config e.g. model.provider groq / model.apiKey gsk-... / model.name openai/gpt-oss-120b
   shikumi run "<prompt>"     Run a single prompt
   shikumi resume <id> [prompt]  Resume session
   shikumi sessions           List sessions
 
 BYOK: bring your own keys — never baked into build. Set via:
   1) shikumi setup (interactive, openai or groq)
-  2) .shikumi/config.json  { "model": { "provider": "groq", "name": "llama-3.3-70b-versatile", "apiKey": "gsk-..." } }
+  2) .shikumi/config.json  { "model": { "provider": "groq", "name": "openai/gpt-oss-120b", "apiKey": "gsk-..." } }
   3) env  OPENAI_API_KEY / GROQ_API_KEY, SHIKUMI_MODEL (or GROQ_MODEL / OPENAI_MODEL), SHIKUMI_PROVIDER, OPENAI_BASE_URL / GROQ_BASE_URL
   4) .env.development (local only, gitignored)
 

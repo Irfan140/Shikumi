@@ -15,6 +15,6 @@ All keys also support env overrides.
 }
 ```
 
-Defaults: OpenAI → `gpt-4o-mini`; Groq → `llama-3.3-70b-versatile` (`https://api.groq.com/openai/v1`).
+Defaults: OpenAI → `gpt-4o-mini`; Groq → `openai/gpt-oss-120b` (`https://api.groq.com/openai/v1`).
 
 Env: `OPENAI_API_KEY`, `GROQ_API_KEY`, `SHIKUMI_PROVIDER`, `SHIKUMI_MODEL`, `OPENAI_MODEL`, `GROQ_MODEL`, `OPENAI_BASE_URL`, `GROQ_BASE_URL`, `LOG_LEVEL`, `LANGSMITH_*`.
