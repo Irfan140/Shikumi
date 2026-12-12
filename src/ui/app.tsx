@@ -1,4 +1,4 @@
-import { basename } from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { Box, Text, useApp, useInput, useStdout } from "ink";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { App } from "../application/bootstrap/create-app.ts";
@@ -65,8 +65,14 @@ function historyItems(entries: HistoryItem[]): Item[] {
 export function AppUI({
   app,
   initialSessionId,
+  initialTitle,
   initialHistory = [],
-}: { app: App; initialSessionId?: string; initialHistory?: HistoryItem[] }) {
+}: {
+  app: App;
+  initialSessionId?: string;
+  initialTitle?: string;
+  initialHistory?: HistoryItem[];
+}) {
   const { exit } = useApp();
   const { stdout } = useStdout();
   const term = stdout as unknown as { rows?: number; columns?: number };
@@ -75,6 +81,7 @@ export function AppUI({
   const [sessionId, setSessionId] = useState<string | undefined>(
     initialSessionId,
   );
+  const [title, setTitle] = useState(initialTitle);
   const [input, setInput] = useState("");
   const [cursorOn, setCursorOn] = useState(true);
   const [items, setItems] = useState<Item[]>(() =>
@@ -235,7 +242,7 @@ export function AppUI({
   // Freeze the rows while reading history, including an in-flight reply.
   const shown = frozen.current ?? items;
   const rows = useMemo(
-    () => conversationRows(shown, termWidth, details),
+    () => conversationRows(shown, termWidth - 2, details),
     [shown, termWidth, details],
   );
   const inputRows = wrapRows(
@@ -265,6 +272,12 @@ export function AppUI({
   const maxOffset = Math.max(0, rows.length - budget);
   const start = Math.max(0, maxOffset - scrollOffset);
   const visible = rows.slice(start, start + budget);
+  const progress = maxOffset ? start / maxOffset : 1;
+  const thumb = Math.max(
+    1,
+    Math.floor((budget * budget) / Math.max(1, rows.length)),
+  );
+  const thumbStart = Math.round(progress * (budget - thumb));
 
   const scrollBy = (amount: number) => {
     const next = Math.max(
@@ -478,6 +491,7 @@ export function AppUI({
         app,
         sessionId,
         setSessionId,
+        setTitle,
         say: (t, kind = "system") => {
           if (kind === "user") push({ id: uid(), kind: "user", text: t });
           else if (kind === "agent")
@@ -539,12 +553,17 @@ export function AppUI({
         );
         sid = s.id;
         setSessionId(sid);
-        await app.sessionManager.rename(
-          sid,
-          value.trim().replace(/\s+/g, " ").slice(0, 60),
-        );
       } else {
         await app.preloadSession(sid);
+      }
+      if (!title) {
+        const first = items.find((item) => item.kind === "user");
+        const nextTitle = (first?.text ?? value)
+          .trim()
+          .replace(/\s+/g, " ")
+          .slice(0, 60);
+        await app.sessionManager.rename(sid, nextTitle);
+        setTitle(nextTitle);
       }
       for await (const ev of app.agentLoop.run(sid, value, {
         signal: controller.signal,
@@ -698,51 +717,82 @@ export function AppUI({
   const accent = mode === "plan" ? "cyan" : "green";
   const demo = app.modelProvider.name === "mock";
   const stopping = currentRun.current?.signal.aborted;
+  const modelLabel = termWidth < 62 ? model.name.split("/").at(-1) : model.name;
+  function footerHint() {
+    if (busy && activity) return stopping ? "Stopping…" : "Esc twice stop";
+    if (scrollOffset)
+      return termWidth < 50 ? "Ctrl+G latest" : "History · Ctrl+G latest";
+    if (slashOpen) return "Esc close";
+    if (modeToast) return modeToast;
+    if (details)
+      return termWidth < 50 ? "Ctrl+T hide" : "Ctrl+T collapse tools";
+    if (termWidth >= 110)
+      return "Tab mode   Ctrl+P commands   Ctrl+O sessions   Ctrl+J newline";
+    if (termWidth >= 62) return "Tab mode   Ctrl+P commands";
+    return "Ctrl+P menu";
+  }
+
   return (
     <Box flexDirection="column" paddingX={1}>
-      <Box justifyContent="space-between">
-        <Text wrap="truncate-end">
-          <Text bold color="cyanBright">
-            Shikumi
-          </Text>{" "}
-          <Text color="gray">{basename(app.workspaceRoot)}</Text>
+      <Box gap={2}>
+        <Text bold color="cyanBright">
+          Shikumi
         </Text>
-        <Text wrap="truncate-end">
-          {sessionId ? sessionId.slice(0, 8) : "New session"}
-        </Text>
-      </Box>
-      <Text color="gray">{"─".repeat(Math.max(1, termWidth - 2))}</Text>
-      <Box flexDirection="column" height={budget} overflow="hidden">
-        {!items.length && !slashOpen && !busy && budget >= 5 ? (
-          <Box
-            flexDirection="column"
-            flexGrow={1}
-            justifyContent="center"
-            alignItems="center"
-          >
-            <Text bold wrap="truncate-end">
-              What would you like to work on?
-            </Text>
-            <Text color="gray" wrap="truncate-end">
-              {demo
-                ? "Offline demo · /model to connect a provider"
-                : "Ask about your project or describe a change"}
+        <Box flexGrow={1} flexShrink={1}>
+          <Text wrap="truncate-end">
+            {title
+              ? stripVTControlCharacters(title).replace(/\s+/g, " ")
+              : sessionId
+                ? "Untitled session"
+                : "New session"}
+          </Text>
+        </Box>
+        {maxOffset > 0 && (
+          <Box flexShrink={0}>
+            <Text color={scrollOffset ? "yellow" : "gray"}>
+              {scrollOffset ? `↑ ${Math.floor(progress * 100)}%` : "↓ Latest"}
             </Text>
           </Box>
-        ) : visible.length > 0 ? (
-          <Text wrap="truncate-end">{visible.join("\n")}</Text>
-        ) : null}
+        )}
       </Box>
-      <Box justifyContent="space-between">
-        <Text wrap="truncate-end">
-          <Text bold color={accent}>
-            {mode.toUpperCase()}
-          </Text>{" "}
-          {demo ? "Mock · offline" : `${model.name}  ·  ${model.provider}`}
-        </Text>
-        <Text color="gray" wrap="truncate-end">
-          {modeToast || (details ? "Tools expanded" : "Tab mode")}
-        </Text>
+      <Text color="gray">{"─".repeat(Math.max(1, termWidth - 2))}</Text>
+      <Box height={budget} overflow="hidden">
+        <Box flexDirection="column" width={Math.max(1, termWidth - 4)}>
+          {!items.length && !slashOpen && !busy && budget >= 5 ? (
+            <Box
+              flexDirection="column"
+              flexGrow={1}
+              justifyContent="center"
+              alignItems="center"
+            >
+              <Text bold wrap="truncate-end">
+                What would you like to work on?
+              </Text>
+              <Text color="gray" wrap="truncate-end">
+                {demo
+                  ? "Offline demo · /model to connect a provider"
+                  : "Ask about your project or describe a change"}
+              </Text>
+            </Box>
+          ) : visible.length > 0 ? (
+            <Text wrap="truncate-end">{visible.join("\n")}</Text>
+          ) : null}
+        </Box>
+        {maxOffset > 0 && (
+          <Box marginLeft={1} width={1} flexDirection="column">
+            {thumbStart > 0 && (
+              <Text dimColor color="gray">
+                {"│\n".repeat(thumbStart).trimEnd()}
+              </Text>
+            )}
+            <Text color={accent}>{"┃\n".repeat(thumb).trimEnd()}</Text>
+            {budget > thumbStart + thumb && (
+              <Text dimColor color="gray">
+                {"│\n".repeat(budget - thumbStart - thumb).trimEnd()}
+              </Text>
+            )}
+          </Box>
+        )}
       </Box>
       {pendingPerm ? (
         <Box
@@ -829,6 +879,7 @@ export function AppUI({
         </Box>
       ) : null}
       <Box
+        marginTop={1}
         borderStyle="round"
         borderColor={busy ? "yellow" : accent}
         paddingX={1}
@@ -856,23 +907,28 @@ export function AppUI({
           </Box>
         )}
       </Box>
-      <Text
-        color={scrollOffset || armed ? "yellow" : "gray"}
-        wrap="truncate-end"
-      >
-        {scrollOffset
-          ? `▲ History · Ctrl+G latest · ${start + 1}–${start + visible.length}/${rows.length}  `
-          : ""}
-        {busy
-          ? stopping
-            ? "Stopping…"
-            : activity
-              ? "Esc twice stop   Ctrl+T tool details"
-              : ""
-          : slashOpen
-            ? "Type to filter"
-            : "Ctrl+P commands   Ctrl+O sessions   Ctrl+J newline   Ctrl+C exit"}
-      </Text>
+      <Box justifyContent="space-between" gap={1}>
+        <Box flexShrink={1}>
+          <Text wrap="truncate-end">
+            <Text bold color={accent}>
+              {mode.toUpperCase()}
+            </Text>
+            <Text color="gray">{"  ·  "}</Text>
+            {demo ? "Mock" : modelLabel}
+            {!demo && termWidth >= 70 && (
+              <Text color="gray">{`  ·  ${model.provider}`}</Text>
+            )}
+          </Text>
+        </Box>
+        <Box flexShrink={0}>
+          <Text
+            color={armed || scrollOffset ? "yellow" : "gray"}
+            wrap="truncate-end"
+          >
+            {footerHint()}
+          </Text>
+        </Box>
+      </Box>
     </Box>
   );
 }

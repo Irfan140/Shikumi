@@ -30,7 +30,8 @@ async function main() {
     if (prompt) await runPrompt(prompt, sid);
     else {
       const app = await createApp();
-      if (!(await app.sessionManager.get(sid))) {
+      const session = await app.sessionManager.get(sid);
+      if (!session) {
         await app.shutdown();
         console.error(`Session not found: ${sid}`);
         console.error("List sessions with: shikumi sessions");
@@ -43,6 +44,7 @@ async function main() {
         React.createElement(AppUI, {
           app,
           initialSessionId: sid,
+          initialTitle: session.title,
           initialHistory: toHistoryItems(
             await app.messageStore.getBySession(sid),
           ),

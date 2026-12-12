@@ -18,6 +18,7 @@ export type SlashContext = {
   app: App;
   sessionId: string | undefined;
   setSessionId: (id: string | undefined) => void;
+  setTitle?: (title: string | undefined) => void;
   say: (text: string, kind?: SlashSayKind) => void;
   renderHistory: (items: HistoryItem[]) => void;
   clear: () => void;
@@ -181,6 +182,7 @@ const newCommand: SlashCommand = {
       ctx.app.workspaceRoot,
     );
     ctx.setSessionId(s.id);
+    ctx.setTitle?.(undefined);
     ctx.renderHistory([]);
     ctx.say(
       `New session ${shortId(s.id)} • ${ctx.app.config.model.provider}/${ctx.app.config.model.name}`,
@@ -220,6 +222,7 @@ async function switchToSession(id: string, ctx: SlashContext): Promise<void> {
   }
   await ctx.app.preloadSession(id);
   ctx.setSessionId(id);
+  ctx.setTitle?.(s.title);
   const msgs = await ctx.app.messageStore.getBySession(id);
   ctx.renderHistory(toHistoryItems(msgs));
   ctx.say(
@@ -275,6 +278,7 @@ const renameCommand: SlashCommand = {
       return;
     }
     await ctx.app.sessionManager.rename(sid, args);
+    ctx.setTitle?.(args);
     ctx.say(`Session ${shortId(sid)} renamed to "${args}"`, "system");
   },
 };

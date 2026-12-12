@@ -48,32 +48,55 @@ function tableRows(table: Tokens.Table, width: number): string[] {
     row.map((cell) => inline(cell.tokens)),
   );
   const count = table.header.length;
-  const limit = Math.floor((width - (count - 1) * 3) / count);
-  if (limit < 4) return rows.flatMap((row) => wrapRows(row.join(" | "), width));
+  let available = width - (count - 1) * 3;
+  if (available < count * 6 || (width < 44 && count > 1)) {
+    if (rows.length === 1) return wrapRows(rows[0].join(" | "), width);
+    // Stack wide tables on small screens so each value keeps its label.
+    return rows
+      .slice(1)
+      .flatMap((row, index) => [
+        ...(index ? [""] : []),
+        ...row.flatMap((value, i) =>
+          wrapRows(`${chalk.bold(rows[0][i])}  ${value}`, width),
+        ),
+      ]);
+  }
+
+  // Fit short columns first. Share their spare space among the longer ones.
   const widths = table.header.map((_, i) =>
-    rows.reduce(
-      (max, row) => Math.max(max, Math.min(limit, stringWidth(row[i]))),
-      1,
-    ),
+    rows.reduce((max, row) => Math.max(max, stringWidth(row[i])), 2),
   );
+  const order = widths.map((_, i) => i).sort((a, b) => widths[a] - widths[b]);
+  for (const [position, i] of order.entries()) {
+    const share = Math.floor(available / (count - position));
+    widths[i] = Math.min(widths[i], share);
+    available -= widths[i];
+  }
   return rows.flatMap((row, index) => {
-    const cells = row.map((value, i) => wrapRows(value, widths[i]));
+    const cells = row.map((value, i) =>
+      wrapAnsi(value, widths[i], { hard: true, trim: true }).split("\n"),
+    );
     const lines = Array.from(
       { length: Math.max(...cells.map((c) => c.length)) },
       (_, line) =>
         cells
           .map((cell, i) => {
             const value = cell[line] ?? "";
-            return (
-              value + " ".repeat(Math.max(0, widths[i] - stringWidth(value)))
-            );
+            const padding = Math.max(0, widths[i] - stringWidth(value));
+            const left =
+              table.align[i] === "right"
+                ? padding
+                : table.align[i] === "center"
+                  ? Math.floor(padding / 2)
+                  : 0;
+            return " ".repeat(left) + value + " ".repeat(padding - left);
           })
-          .join(" │ "),
+          .join(chalk.gray(" │ ")),
     );
     if (index) return lines;
     return [
       ...lines.map((line) => chalk.bold(line)),
-      widths.map((w) => "─".repeat(w)).join("─┼─"),
+      chalk.gray(widths.map((w) => "─".repeat(w)).join("─┼─")),
     ];
   });
 }
