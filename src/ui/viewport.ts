@@ -1,47 +1,75 @@
+import { stripVTControlCharacters } from "node:util";
+import chalk from "chalk";
+import stringWidth from "string-width";
 import type { Item } from "./items.ts";
+import { markdownRows, wrapRows } from "./markdown.ts";
 
-// Rough row estimate for one history item at a given terminal width.
-// Deliberately conservative (over-estimates): rendering MORE rows than the
-// terminal holds makes Ink scroll on every repaint, which reads as shaking.
-export function estimateRows(it: Item, termWidth: number): number {
-  const w = Math.max(20, termWidth - 10);
-  const textRows = (s: string) => {
-    if (!s) return 0;
-    return s
-      .split("\n")
-      .reduce(
-        (rows, line) => rows + Math.max(1, Math.ceil(line.length / w)),
-        0,
-      );
-  };
-  switch (it.kind) {
-    case "system":
-      return textRows(it.text);
-    case "user":
-      return 3 + textRows(it.text); // border + title + text
-    case "agent":
-      return 3 + Math.max(textRows(it.text), 1); // border + header + text
-    case "tool":
-      return 1 + textRows(it.detail); // header + detail
-  }
+function clean(value: string) {
+  return stripVTControlCharacters(value)
+    .replace(/\r\n?/g, "\n")
+    .replaceAll("\t", "    ");
 }
 
-// Fill a render window from the newest item backwards so total rows stay
-// within `budget`. `scrollOffset` counts hidden-newest items (scroll-up mode).
-// Always includes at least the newest in-window item, even if it alone
-// exceeds the budget.
-export function selectVisible<T extends Item>(
-  items: readonly T[],
-  opts: { termWidth: number; budget: number; scrollOffset: number },
-): T[] {
-  const end = items.length - Math.max(0, opts.scrollOffset);
-  const out: T[] = [];
-  let used = 0;
-  for (let i = end - 1; i >= 0; i--) {
-    const rows = estimateRows(items[i], opts.termWidth);
-    if (out.length > 0 && used + rows > opts.budget) break;
-    used += rows;
-    out.unshift(items[i]);
+function itemRows(item: Item, width: number): string[] {
+  if (item.kind === "system") {
+    const color = item.text.startsWith("✗") ? chalk.redBright : chalk.white;
+    return wrapRows(clean(item.text), width - 2).map((line, i) =>
+      color((i ? "  " : "─ ") + line),
+    );
   }
-  return out;
+  if (item.kind === "tool") {
+    const color =
+      item.status === "running"
+        ? chalk.yellow
+        : item.status === "done"
+          ? chalk.green
+          : chalk.red;
+    const icon =
+      item.status === "running" ? "◐" : item.status === "done" ? "✓" : "✗";
+    const title =
+      color(`${icon} ${clean(item.name)}`) + chalk.gray(`  ${item.status}`);
+    return [
+      ...wrapRows(title, width - 2),
+      ...(item.detail
+        ? wrapRows(chalk.gray(clean(item.detail)), width - 2)
+        : []),
+    ].map((line) => `  ${line}`);
+  }
+  const agent = item.kind === "agent";
+  const streaming = agent && item.streaming;
+  const text = clean(item.text);
+  if (agent && !streaming && !text.trim()) return [];
+  const color = agent
+    ? streaming
+      ? chalk.yellow
+      : chalk.green
+    : chalk.cyanBright;
+  const inner = width - 4;
+  const title = agent ? (streaming ? "● Shikumi …" : "● Shikumi") : "▶ You";
+  const lines = agent ? markdownRows(text, inner) : wrapRows(text, inner);
+  const edge = "─".repeat(width - 2);
+  return [
+    color(`╭${edge}╮`),
+    ...[color.bold(title), ...lines].map(
+      (line) =>
+        color("│ ") +
+        line +
+        " ".repeat(Math.max(0, inner - stringWidth(line))) +
+        color(" │"),
+    ),
+    color(`╰${edge}╯`),
+  ];
+}
+
+// Updates replace items. Cache unchanged rows without retaining old sessions.
+const cache = new WeakMap<Item, { width: number; rows: string[] }>();
+export function conversationRows(items: Item[], termWidth: number): string[] {
+  const width = Math.max(8, termWidth - 2);
+  return items.flatMap((item) => {
+    const saved = cache.get(item);
+    if (saved?.width === width) return saved.rows;
+    const rows = itemRows(item, width);
+    cache.set(item, { width, rows });
+    return rows;
+  });
 }

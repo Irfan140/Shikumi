@@ -98,12 +98,6 @@ export function toHistoryItems(messages: ModelMessage[]): HistoryItem[] {
       out.push({ kind: "user", text: m.content });
     } else if (m.role === "assistant") {
       if (m.content) out.push({ kind: "agent", text: m.content });
-      else if (m.toolCalls?.length) {
-        out.push({
-          kind: "agent",
-          text: `called ${m.toolCalls.map((t) => t.name).join(", ")}`,
-        });
-      }
     } else if (m.role === "tool") {
       out.push({
         kind: "tool",
@@ -222,7 +216,7 @@ async function switchToSession(id: string, ctx: SlashContext): Promise<void> {
   await ctx.app.preloadSession(id);
   ctx.setSessionId(id);
   const msgs = await ctx.app.messageStore.getBySession(id);
-  ctx.renderHistory(toHistoryItems(msgs.slice(-60)));
+  ctx.renderHistory(toHistoryItems(msgs));
   ctx.say(
     `Switched to session ${shortId(id)}${s.title ? ` — ${s.title}` : ""} (${msgs.length} messages)`,
     "system",

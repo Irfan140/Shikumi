@@ -15,7 +15,8 @@ shikumi --help
 
 - `Enter` send, `Ctrl+C` exit, `Ctrl+U` clear line, `Ctrl+W` delete word
 - `Tab` toggle PLAN (yellow) / AGENT (green) — toast, not history spam
-- `↑/↓` `PgUp/PgDn` scroll (frozen while scrolled, queued messages on `↓` to bottom)
+- `↑/↓` scroll one line. `PgUp/PgDn` scroll a page. The mouse wheel scrolls three lines in supported terminals. Hold Shift while dragging to select text in terminals that support it.
+- `Ctrl+G` jumps to the latest reply. While you read earlier lines, incoming replies wait until you return to the bottom.
 - `y/n/a` on permission prompt (write/run)
 
 ## TUI Slash Commands
