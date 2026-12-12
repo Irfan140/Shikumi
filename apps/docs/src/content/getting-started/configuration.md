@@ -14,7 +14,7 @@ Shikumi loads config in priority order:
 {
   "model": {
     "provider": "groq",
-    "name": "llama-3.3-70b-versatile",
+    "name": "openai/gpt-oss-120b",
     "apiKey": "gsk-...",
     "baseUrl": "https://api.groq.com/openai/v1"
   },

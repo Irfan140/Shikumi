@@ -4,6 +4,7 @@ import React from "react";
 import { createApp } from "../application/bootstrap/create-app.ts";
 import { redactConfigSecrets } from "../config/redact.ts";
 import { AppUI } from "../ui/app.tsx";
+import { toHistoryItems } from "../ui/slash.ts";
 import { listSessions, runPrompt } from "./cli.ts";
 
 const args = process.argv.slice(2);
@@ -26,23 +27,26 @@ async function main() {
       console.error('Usage: shikumi resume <session-id> "<prompt>"');
       process.exit(1);
     }
-    {
-      const app = await createApp();
-      const existing = await app.sessionManager.get(sid);
-      await app.shutdown();
-      if (!existing) {
-        console.error(`Session not found: ${sid}`);
-        console.error("List sessions with: shikumi sessions");
-        process.exit(1);
-      }
-    }
     if (prompt) await runPrompt(prompt, sid);
     else {
       const app = await createApp();
+      if (!(await app.sessionManager.get(sid))) {
+        await app.shutdown();
+        console.error(`Session not found: ${sid}`);
+        console.error("List sessions with: shikumi sessions");
+        process.exitCode = 1;
+        return;
+      }
       await app.preloadSession(sid);
       await app.mcpManager.connectAll().catch(() => {});
       const inst = render(
-        React.createElement(AppUI, { app, initialSessionId: sid }),
+        React.createElement(AppUI, {
+          app,
+          initialSessionId: sid,
+          initialHistory: toHistoryItems(
+            await app.messageStore.getBySession(sid),
+          ),
+        }),
       );
       setupShutdown(app, inst);
       await inst.waitUntilExit();
@@ -109,14 +113,14 @@ Usage:
   shikumi                    Start interactive TUI (uses Mock if no key)
   shikumi setup              Interactive BYOK setup (openai/groq) — writes .shikumi/config.json
   shikumi config             Show config (keys redacted)
-  shikumi config set <key> <value>  Set config e.g. model.provider groq / model.apiKey gsk-... / model.name llama-3.3-70b-versatile
+  shikumi config set <key> <value>  Set config e.g. model.provider groq / model.apiKey gsk-... / model.name openai/gpt-oss-120b
   shikumi run "<prompt>"     Run a single prompt
   shikumi resume <id> [prompt]  Resume session
   shikumi sessions           List sessions
 
 BYOK: bring your own keys — never baked into build. Set via:
   1) shikumi setup (interactive, openai or groq)
-  2) .shikumi/config.json  { "model": { "provider": "groq", "name": "llama-3.3-70b-versatile", "apiKey": "gsk-..." } }
+  2) .shikumi/config.json  { "model": { "provider": "groq", "name": "openai/gpt-oss-120b", "apiKey": "gsk-..." } }
   3) env  OPENAI_API_KEY / GROQ_API_KEY, SHIKUMI_MODEL (or GROQ_MODEL / OPENAI_MODEL), SHIKUMI_PROVIDER, OPENAI_BASE_URL / GROQ_BASE_URL
   4) .env.development (local only, gitignored)
 

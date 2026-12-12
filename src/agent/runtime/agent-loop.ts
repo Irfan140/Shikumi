@@ -1,4 +1,4 @@
-import { isTracingEnabled } from "../../infrastructure/tracing/index.ts";
+import { tracingAvailable } from "../../infrastructure/tracing/index.ts";
 import type { MessageRepository } from "../../sessions/repository.ts";
 import type { ContextManager } from "../context/context-manager.ts";
 import type { ModelProvider } from "../models/model-provider.ts";
@@ -37,6 +37,14 @@ export class AgentLoop {
     this.toolExecutor = new ToolExecutor(opts.toolRegistry);
   }
 
+  setInteractionHandlers(
+    getMode: () => string,
+    requestPermission: PermissionHandler,
+  ) {
+    this.opts.getMode = getMode;
+    this.opts.requestPermission = requestPermission;
+  }
+
   /** Swap the model provider at runtime (used by `/model` in the TUI). */
   setModelProvider(provider: ModelProvider, modelName: string): void {
     this.opts.modelProvider = provider;
@@ -48,7 +56,7 @@ export class AgentLoop {
     userInput: string,
     runOpts?: { mode?: string },
   ): AsyncIterable<AgentEvent> {
-    if (isTracingEnabled()) {
+    if (await tracingAvailable()) {
       let traced:
         | ((
             sessionId: string,
@@ -130,18 +138,10 @@ export class AgentLoop {
         yield { type: "model.started", runId };
         const messages = await this.opts.contextManager.buildContext(sessionId);
         const mode = runOpts?.mode ?? this.opts.getMode?.() ?? "agent";
-        const tools =
-          mode === "plan"
-            ? ((
-                this.opts.toolRegistry as unknown as {
-                  definitionsForMode: (m: string) => unknown[];
-                }
-              ).definitionsForMode?.(mode) ??
-              this.opts.toolRegistry.definitions())
-            : this.opts.toolRegistry.definitions();
+        const tools = this.opts.toolRegistry.definitionsForMode(mode);
         const stream = this.opts.modelProvider.stream({
           messages,
-          tools: tools as never,
+          tools,
           model: this.opts.modelName,
           systemPrompt:
             this.opts.contextManager.getSystemPrompt() +
@@ -165,17 +165,7 @@ export class AgentLoop {
             accTools.set(ev.toolCallId, cur);
           } else if (ev.type === "done") {
             content = ev.response.content || content;
-            if (ev.response.toolCalls.length) {
-              toolCalls = ev.response.toolCalls;
-            } else if (accTools.size) {
-              toolCalls = [...accTools.entries()]
-                .filter(([, v]) => v.name)
-                .map(([k, v], i) => ({
-                  id: `call_${i}_${k}`,
-                  name: v.name,
-                  arguments: v.args,
-                }));
-            }
+            toolCalls = ev.response.toolCalls;
             break;
           }
         }
@@ -183,8 +173,8 @@ export class AgentLoop {
         if (toolCalls.length === 0 && accTools.size) {
           toolCalls = [...accTools.entries()]
             .filter(([, v]) => v.name)
-            .map(([k, v], i) => ({
-              id: `call_${i}_${k}`,
+            .map(([id, v]) => ({
+              id,
               name: v.name,
               arguments: v.args,
             }));

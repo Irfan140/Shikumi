@@ -17,6 +17,58 @@ export function getTracingEndpoint(): string | undefined {
   return raw?.replace(/^["']|["']$/g, "");
 }
 
+// Share one bounded reachability check across loop, model and tool tracing.
+// The SDK otherwise retries /info and prints warnings for each failed upload.
+let probe:
+  | {
+      endpoint: string;
+      ready: Promise<boolean>;
+      available?: boolean;
+      expires: number;
+    }
+  | undefined;
+
+function endpoint() {
+  return (getTracingEndpoint() || "https://api.smith.langchain.com").replace(
+    /\/+$/,
+    "",
+  );
+}
+
+async function checkEndpoint(url: string) {
+  try {
+    const response = await fetch(`${url}/info`, {
+      signal: AbortSignal.timeout(1200),
+      redirect: "error",
+    });
+    await response.body?.cancel();
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+export async function tracingAvailable(): Promise<boolean> {
+  if (!isTracingEnabled()) return false;
+  const url = endpoint();
+  if (probe?.endpoint === url && Date.now() < probe.expires) return probe.ready;
+  const ready = checkEndpoint(url);
+  probe = { endpoint: url, ready, expires: Number.POSITIVE_INFINITY };
+  const available = await ready;
+  if (probe.ready === ready) {
+    probe.available = available;
+    probe.expires = Date.now() + (available ? 15000 : 60000);
+  }
+  return available;
+}
+
+export function tracingStatus(): string {
+  if (!isTracingEnabled()) return "off";
+  if (probe?.endpoint === endpoint() && probe.available === false)
+    return "paused (LangSmith unreachable, retries after 60s)";
+  return "enabled";
+}
+
 export async function wrapOpenAIClient<T>(client: T): Promise<T> {
   if (!isTracingEnabled()) return client;
   try {
@@ -25,17 +77,4 @@ export async function wrapOpenAIClient<T>(client: T): Promise<T> {
     if (typeof wrap === "function") return wrap(client);
   } catch {}
   return client;
-}
-
-export async function getTraceable() {
-  if (!isTracingEnabled()) return null;
-  try {
-    const mod = await import("langsmith/traceable");
-    return (
-      (mod as unknown as { traceable: (...a: unknown[]) => unknown })
-        .traceable ?? null
-    );
-  } catch {
-    return null;
-  }
 }

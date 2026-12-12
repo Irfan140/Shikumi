@@ -11,7 +11,7 @@ export interface SessionRepository {
   }): Promise<Session>;
   getById(id: string): Promise<Session | null>;
   update(id: string, patch: Partial<Session>): Promise<void>;
-  list(limit?: number): Promise<Session[]>;
+  list(limit?: number, prefix?: string): Promise<Session[]>;
 }
 
 export interface MessageRepository {
@@ -75,10 +75,12 @@ export class SqliteSessionRepository implements SessionRepository {
       )
       .run(now, patch.title ?? null, id);
   }
-  async list(limit = 20): Promise<Session[]> {
+  async list(limit = 20, prefix = ""): Promise<Session[]> {
     const rows = this.db
-      .prepare("SELECT * FROM sessions ORDER BY updated_at DESC LIMIT ?")
-      .all(limit) as Record<string, string>[];
+      .prepare(
+        "SELECT * FROM sessions WHERE substr(id, 1, length(?)) = ? ORDER BY updated_at DESC, rowid DESC LIMIT ?",
+      )
+      .all(prefix, prefix, limit) as Record<string, string>[];
     return rows.map((r) => ({
       id: r.id,
       createdAt: r.created_at,
@@ -159,8 +161,10 @@ export class InMemorySessionRepository implements SessionRepository {
     if (s)
       this.map.set(id, { ...s, ...patch, updatedAt: new Date().toISOString() });
   }
-  async list(limit = 20): Promise<Session[]> {
+  async list(limit = 20, prefix = ""): Promise<Session[]> {
     return [...this.map.values()]
+      .reverse()
+      .filter((session) => session.id.startsWith(prefix))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .slice(0, Math.max(0, Math.trunc(limit)));
   }

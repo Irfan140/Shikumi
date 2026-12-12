@@ -1,5 +1,5 @@
 import { ToolError, ToolValidationError } from "../../errors/errors.ts";
-import { isTracingEnabled } from "../../infrastructure/tracing/index.ts";
+import { tracingAvailable } from "../../infrastructure/tracing/index.ts";
 import type { ToolRegistry } from "./tool-registry.ts";
 import type { Tool, ToolContext, ToolResult } from "./tool.ts";
 
@@ -11,7 +11,7 @@ export class ToolExecutor {
     rawInput: unknown,
     context: ToolContext,
   ): Promise<ToolResult> {
-    if (isTracingEnabled()) {
+    if (await tracingAvailable()) {
       let traced:
         | ((
             name: string,

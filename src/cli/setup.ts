@@ -1,6 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { readConfigFile } from "../config/config.ts";
+import {
+  DEFAULT_GROQ_MODEL,
+  DEFAULT_OPENAI_MODEL,
+  GROQ_BASE_URL,
+} from "../config/schema.ts";
+import { ConfigurationError } from "../errors/errors.ts";
 
 function prompt(q: string): Promise<string> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -19,14 +26,14 @@ const PROVIDER_DEFAULTS: Record<
   { model: string; baseUrl: string; keyLabel: string; keyPrefix: string }
 > = {
   openai: {
-    model: "gpt-4o-mini",
+    model: DEFAULT_OPENAI_MODEL,
     baseUrl: "https://api.openai.com/v1",
     keyLabel: "OPENAI_API_KEY",
     keyPrefix: "sk-",
   },
   groq: {
-    model: "llama-3.3-70b-versatile",
-    baseUrl: "https://api.groq.com/openai/v1",
+    model: DEFAULT_GROQ_MODEL,
+    baseUrl: GROQ_BASE_URL,
     keyLabel: "GROQ_API_KEY",
     keyPrefix: "gsk_",
   },
@@ -48,12 +55,7 @@ export async function runSetup() {
     `Base URL [${defaults.baseUrl}] (Enter to use default): `,
   );
   const cfgPath = join(process.cwd(), ".shikumi", "config.json");
-  let existing: Record<string, unknown> = {};
-  if (existsSync(cfgPath)) {
-    try {
-      existing = JSON.parse(readFileSync(cfgPath, "utf-8"));
-    } catch {}
-  }
+  const existing = existsSync(cfgPath) ? readConfigFile(cfgPath) : {};
   const modelCfg = buildSetupModelConfig(
     existing.model,
     provider,
@@ -98,17 +100,28 @@ export function buildSetupModelConfig(
 
 export async function setConfigValue(key: string, value: string) {
   const cfgPath = join(process.cwd(), ".shikumi", "config.json");
-  let cfg: Record<string, unknown> = {};
-  if (existsSync(cfgPath)) {
-    try {
-      cfg = JSON.parse(readFileSync(cfgPath, "utf-8"));
-    } catch {}
-  }
+  const cfg = existsSync(cfgPath) ? readConfigFile(cfgPath) : {};
+  if (key === "model.provider" && !["openai", "groq", "mock"].includes(value))
+    throw new ConfigurationError("Expected provider openai, groq or mock");
   const parts = key.split(".");
+  if (parts.some((part) => !part || part === "__proto__"))
+    throw new ConfigurationError("Invalid config key");
+  if (key === "model.provider" && cfg.model && typeof cfg.model === "object") {
+    const model = cfg.model as Record<string, unknown>;
+    if (model.provider && model.provider !== value) {
+      model.apiKey = undefined;
+      model.baseUrl = undefined;
+      model.name = undefined;
+      console.log(
+        "Provider changed. Previous model name, API key and base URL cleared.",
+      );
+    }
+  }
   let cur: Record<string, unknown> = cfg;
   for (let i = 0; i < parts.length - 1; i++) {
     const p = parts[i];
-    if (typeof cur[p] !== "object" || cur[p] === null) cur[p] = {};
+    if (!Object.hasOwn(cur, p) || typeof cur[p] !== "object" || cur[p] === null)
+      cur[p] = {};
     cur = cur[p] as Record<string, unknown>;
   }
   cur[parts[parts.length - 1]] = value;

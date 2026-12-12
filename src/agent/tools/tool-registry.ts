@@ -1,4 +1,5 @@
 import { ToolError } from "../../errors/errors.ts";
+import { PLAN_ALLOWED } from "../permissions/permissions.ts";
 import type { Tool } from "./tool.ts";
 
 export class ToolRegistry {
@@ -32,18 +33,7 @@ export class ToolRegistry {
 
   definitionsForMode(mode: string, allowSet?: Set<string>) {
     if (mode === "agent") return this.definitions();
-    const allowed =
-      allowSet ??
-      new Set([
-        "read_file",
-        "list_directory",
-        "search_files",
-        "git_status",
-        "git_diff",
-        "git_log",
-        "get_current_time",
-        "web_search",
-      ]);
+    const allowed = allowSet ?? PLAN_ALLOWED;
     return this.list()
       .filter((t) => allowed.has(t.name))
       .map((t) => ({
